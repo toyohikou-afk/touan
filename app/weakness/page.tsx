@@ -226,7 +226,6 @@ export default function WeaknessReviewPage() {
       return;
     }
 
-    // ローカル状態も即座に更新（位置を維持したまま表示を更新）
     const updatedItems = items.map((item) =>
       item.id === current.id
         ? {
@@ -924,20 +923,20 @@ export default function WeaknessReviewPage() {
 
             <button
               type="submit"
-              disabled={isCreating}
+              disabled={isSavingCreate}
               style={{
                 width: '100%',
                 padding: '13px',
                 fontSize: '15px',
                 border: 'none',
                 borderRadius: '8px',
-                backgroundColor: isCreating ? '#94a3b8' : '#16a34a',
+                backgroundColor: isSavingCreate ? '#94a3b8' : '#16a34a',
                 color: '#ffffff',
-                cursor: isCreating ? 'not-allowed' : 'pointer',
+                cursor: isSavingCreate ? 'not-allowed' : 'pointer',
                 fontWeight: 'bold',
               }}
             >
-              {isCreating ? '登録中...' : 'Supabaseにこの1件を登録する'}
+              {isSavingCreate ? '登録中...' : 'Supabaseにこの1件を登録する'}
             </button>
           </form>
         )}
