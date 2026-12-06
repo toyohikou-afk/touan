@@ -84,6 +84,19 @@ interface TantoQuestion {
 
 type FontSize = 'normal' | 'large' | 'xlarge';
 
+const darkInputStyle: React.CSSProperties = {
+  width: '100%',
+  backgroundColor: '#1e293b',
+  border: '1px solid #475569',
+  borderRadius: '8px',
+  padding: '8px 10px',
+  color: '#f1f5f9',
+  fontSize: '13px',
+  boxSizing: 'border-box',
+  outline: 'none',
+  fontFamily: 'inherit',
+};
+
 function TantoPracticeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
@@ -114,6 +127,27 @@ function TantoPracticeContent() {
   const [loading, setLoading] = useState(true);
   const [syncStatus, setSyncStatus] = useState<'idle' | 'saving' | 'saved' | 'error'>('idle');
   const [errorDetail, setErrorDetail] = useState<string>('');
+
+  // --- DB管理（修正・新規登録）用ステート ---
+  const [isEditingQuestion, setIsEditingQuestion] = useState(false);
+  const [editForm, setEditForm] = useState({
+    topic: '',
+    question_text: '',
+    correct_answer: true,
+    point_rule: '',
+    explanation: '',
+  });
+  const [isSavingEdit, setIsSavingEdit] = useState(false);
+
+  const [isCreatingQuestion, setIsCreatingQuestion] = useState(false);
+  const [createForm, setCreateForm] = useState({
+    topic: '',
+    question_text: '',
+    correct_answer: true,
+    point_rule: '',
+    explanation: '',
+  });
+  const [isSavingCreate, setIsSavingCreate] = useState(false);
 
   const saveSyncProgress = useCallback(
     async (
@@ -170,7 +204,6 @@ function TantoPracticeContent() {
     [syncKey]
   );
 
-  // 最新DAY・進捗をクラウドから強制同期（updated_at が NULL の古いレコードを除外）
   const forceFetchLatestFromCloud = useCallback(
     async (currentKey: string, currentTag: string | null, currentQuestionsLen: number) => {
       setSyncStatus('saving');
@@ -241,6 +274,8 @@ function TantoPracticeContent() {
 
     async function loadData() {
       setLoading(true);
+      setIsEditingQuestion(false);
+      setIsCreatingQuestion(false);
 
       const { data: qData } = await supabase
         .from('tanto_questions')
@@ -304,6 +339,139 @@ function TantoPracticeContent() {
   const selectedAnswer = userAnswers[currentIndex] ?? null;
   const isAnswered = selectedAnswer !== null;
 
+  // --- 問題の修正（UPDATE） ---
+  const handleStartEditQuestion = () => {
+    if (!currentQ) return;
+    setIsCreatingQuestion(false);
+    setEditForm({
+      topic: currentQ.topic || '',
+      question_text: currentQ.question_text || '',
+      correct_answer: Boolean(currentQ.correct_answer),
+      point_rule: currentQ.point_rule || '',
+      explanation: currentQ.explanation || '',
+    });
+    setIsEditingQuestion(true);
+  };
+
+  const handleSaveEditQuestion = async () => {
+    if (!currentQ) return;
+    if (!editForm.question_text.trim()) {
+      alert('問題文を入力してください。');
+      return;
+    }
+
+    setIsSavingEdit(true);
+    const { error } = await supabase
+      .from('tanto_questions')
+      .update({
+        topic: editForm.topic.trim(),
+        question_text: editForm.question_text.trim(),
+        correct_answer: editForm.correct_answer,
+        point_rule: editForm.point_rule.trim() || null,
+        explanation: editForm.explanation.trim(),
+      })
+      .eq('id', currentQ.id);
+
+    setIsSavingEdit(false);
+
+    if (error) {
+      alert(`更新エラー: ${error.message}`);
+      return;
+    }
+
+    // 画面上の問題リストを即座に更新
+    const updatedList = questions.map((q) =>
+      q.id === currentQ.id
+        ? {
+            ...q,
+            topic: editForm.topic.trim(),
+            question_text: editForm.question_text.trim(),
+            correct_answer: editForm.correct_answer,
+            point_rule: editForm.point_rule.trim() || null,
+            explanation: editForm.explanation.trim(),
+          }
+        : q
+    );
+    setQuestions(updatedList);
+    setIsEditingQuestion(false);
+  };
+
+  // --- 問題の削除（DELETE） ---
+  const handleDeleteQuestion = async () => {
+    if (!currentQ || !activeSummaryTag) return;
+    if (!confirm(`問 ${currentIndex + 1}（${currentQ.topic}）をデータベースから完全に削除しますか？`)) return;
+
+    const { error } = await supabase.from('tanto_questions').delete().eq('id', currentQ.id);
+    if (error) {
+      alert(`削除エラー: ${error.message}`);
+      return;
+    }
+
+    const updatedList = questions.filter((q) => q.id !== currentQ.id);
+    setQuestions(updatedList);
+    setIsEditingQuestion(false);
+
+    // 回答履歴のインデックス調整
+    const nextIdx = currentIndex >= updatedList.length ? Math.max(0, updatedList.length - 1) : currentIndex;
+    setCurrentIndex(nextIdx);
+    const newAnswers: Record<number, boolean> = {};
+    Object.keys(userAnswers).forEach((k) => {
+      const idx = Number(k);
+      if (idx < currentIndex) newAnswers[idx] = userAnswers[idx];
+      if (idx > currentIndex) newAnswers[idx - 1] = userAnswers[idx];
+    });
+    setUserAnswers(newAnswers);
+    await saveSyncProgress(activeSummaryTag, nextIdx, newAnswers, stats.correct, stats.total, streak);
+  };
+
+  // --- 新規問題登録（INSERT） ---
+  const handleSaveCreateQuestion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeSummaryTag) return;
+    if (!createForm.question_text.trim()) {
+      alert('問題文を入力してください。');
+      return;
+    }
+
+    setIsSavingCreate(true);
+    const { data, error } = await supabase
+      .from('tanto_questions')
+      .insert([
+        {
+          subject: currentSubject,
+          topic: createForm.topic.trim() || '重要条文・判例',
+          summary_tag: activeSummaryTag,
+          question_text: createForm.question_text.trim(),
+          correct_answer: createForm.correct_answer,
+          point_rule: createForm.point_rule.trim() || null,
+          explanation: createForm.explanation.trim(),
+        },
+      ])
+      .select()
+      .single();
+
+    setIsSavingCreate(false);
+
+    if (error) {
+      alert(`登録エラー: ${error.message}`);
+      return;
+    }
+
+    if (data) {
+      const newQuestions = [...questions, data as TantoQuestion];
+      setQuestions(newQuestions);
+      setCurrentIndex(newQuestions.length - 1);
+      setIsCreatingQuestion(false);
+      setCreateForm({
+        topic: '',
+        question_text: '',
+        correct_answer: true,
+        point_rule: '',
+        explanation: '',
+      });
+    }
+  };
+
   const handleSelect = (choice: boolean) => {
     if (isAnswered || !currentQ || !activeSummaryTag) return;
     const newAnswers = { ...userAnswers, [currentIndex]: choice };
@@ -322,6 +490,7 @@ function TantoPracticeContent() {
 
   const handlePrev = () => {
     if (currentIndex > 0 && activeSummaryTag) {
+      setIsEditingQuestion(false);
       const nextIdx = currentIndex - 1;
       setCurrentIndex(nextIdx);
       saveSyncProgress(activeSummaryTag, nextIdx, userAnswers, stats.correct, stats.total, streak);
@@ -331,6 +500,7 @@ function TantoPracticeContent() {
   const handleNext = () => {
     if (!activeSummaryTag) return;
     if (currentIndex < questions.length - 1) {
+      setIsEditingQuestion(false);
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
       saveSyncProgress(activeSummaryTag, nextIdx, userAnswers, stats.correct, stats.total, streak);
@@ -381,6 +551,7 @@ function TantoPracticeContent() {
     setUserAnswers({});
     setStats({ correct: 0, total: 0 });
     setStreak(0);
+    setIsEditingQuestion(false);
     await saveSyncProgress(activeSummaryTag, 0, {}, 0, 0, 0);
   };
 
@@ -406,7 +577,7 @@ function TantoPracticeContent() {
         
         {/* ヘッダー */}
         <header style={{ borderBottom: '1px solid #1e293b', paddingBottom: '12px', paddingTop: '4px', userSelect: 'none' }}>
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '8px' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px', gap: '6px' }}>
             <Link
               href="/"
               style={{ fontSize: '12px', color: '#94a3b8', fontWeight: 'bold', backgroundColor: '#0f172a', border: '1px solid #1e293b', padding: '6px 10px', borderRadius: '8px', textDecoration: 'none', flexShrink: 0 }}
@@ -416,7 +587,7 @@ function TantoPracticeContent() {
 
             <Link
               href="/practice"
-              style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '12px', color: '#a5b4fc', fontWeight: 'bold', backgroundColor: 'rgba(30, 27, 75, 0.85)', border: '1px solid rgba(67, 56, 202, 0.8)', padding: '6px 12px', borderRadius: '8px', textDecoration: 'none' }}
+              style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '12px', color: '#a5b4fc', fontWeight: 'bold', backgroundColor: 'rgba(30, 27, 75, 0.85)', border: '1px solid rgba(67, 56, 202, 0.8)', padding: '6px 10px', borderRadius: '8px', textDecoration: 'none' }}
             >
               <span>📝 論文演習へ</span>
             </Link>
@@ -551,8 +722,8 @@ function TantoPracticeContent() {
             </button>
           </div>
 
-          {/* 文字サイズ＆定着率 */}
-          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px' }}>
+          {/* 文字サイズ＆定着率＆＋問題追加ボタン */}
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', flexWrap: 'wrap', gap: '6px' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: '#0f172a', border: '1px solid #1e293b', padding: '4px', borderRadius: '8px' }}>
               <span style={{ fontSize: '10px', color: '#94a3b8', padding: '0 4px', fontWeight: 'bold' }}>文字</span>
               {(['normal', 'large', 'xlarge'] as FontSize[]).map((sz) => (
@@ -574,28 +745,305 @@ function TantoPracticeContent() {
                 </button>
               ))}
             </div>
+
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+              <button
+                onClick={() => {
+                  setIsEditingQuestion(false);
+                  setIsCreatingQuestion(!isCreatingQuestion);
+                }}
+                style={{
+                  fontSize: '11px',
+                  fontWeight: 'bold',
+                  backgroundColor: isCreatingQuestion ? '#334155' : 'rgba(16, 185, 129, 0.2)',
+                  border: '1px solid rgba(16, 185, 129, 0.6)',
+                  color: '#6ee7b7',
+                  padding: '4px 8px',
+                  borderRadius: '6px',
+                  cursor: 'pointer',
+                }}
+              >
+                {isCreatingQuestion ? '× 閉じる' : '➕ 問題追加'}
+              </button>
               <span style={{ fontWeight: 'bold', color: accuracy >= 80 ? '#34d399' : '#fbbf24' }}>定着率: {accuracy}%</span>
               <button onClick={handleResetSession} style={{ fontSize: '11px', color: '#94a3b8', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer' }}>最初から</button>
             </div>
           </div>
         </header>
 
-        {/* 問題文・○✕ボタン・解説カード */}
+        {/* メイン領域 */}
         <main style={{ margin: 'auto 0', padding: '12px 0' }}>
+          {/* 新規問題登録フォーム */}
+          {isCreatingQuestion && (
+            <form
+              onSubmit={handleSaveCreateQuestion}
+              style={{
+                backgroundColor: '#0f172a',
+                border: '1px solid #10b981',
+                borderRadius: '16px',
+                padding: '18px',
+                marginBottom: '16px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#34d399' }}>
+                  ➕ この単元（{activeSummaryTag}）に新規問題を追加
+                </span>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>論点・条文タグ</label>
+                <input
+                  type="text"
+                  placeholder="例: 株主総会の招集通知（会社法299条1項）"
+                  value={createForm.topic}
+                  onChange={(e) => setCreateForm({ ...createForm, topic: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>問題文（必須）</label>
+                <textarea
+                  rows={4}
+                  placeholder="短答の問題肢を入力..."
+                  value={createForm.question_text}
+                  onChange={(e) => setCreateForm({ ...createForm, question_text: e.target.value })}
+                  style={darkInputStyle}
+                  required
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>正解フラグ</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setCreateForm({ ...createForm, correct_answer: true })}
+                    style={{
+                      padding: '8px',
+                      borderRadius: '8px',
+                      fontWeight: 'bold',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      border: createForm.correct_answer ? '2px solid #10b981' : '1px solid #334155',
+                      backgroundColor: createForm.correct_answer ? 'rgba(6, 78, 59, 0.7)' : '#1e293b',
+                      color: createForm.correct_answer ? '#6ee7b7' : '#94a3b8',
+                    }}
+                  >
+                    ○ 正しい（true）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setCreateForm({ ...createForm, correct_answer: false })}
+                    style={{
+                      padding: '8px',
+                      borderRadius: '8px',
+                      fontWeight: 'bold',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      border: !createForm.correct_answer ? '2px solid #f43f5e' : '1px solid #334155',
+                      backgroundColor: !createForm.correct_answer ? 'rgba(136, 19, 55, 0.7)' : '#1e293b',
+                      color: !createForm.correct_answer ? '#fda4af' : '#94a3b8',
+                    }}
+                  >
+                    ✕ 誤り（false）
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>【判例規範・当てはめ基準】</label>
+                <textarea
+                  rows={3}
+                  placeholder="条文規範・判例の要件など"
+                  value={createForm.point_rule}
+                  onChange={(e) => setCreateForm({ ...createForm, point_rule: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>解説本文</label>
+                <textarea
+                  rows={3}
+                  placeholder="具体的な解説と結論"
+                  value={createForm.explanation}
+                  onChange={(e) => setCreateForm({ ...createForm, explanation: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsCreatingQuestion(false)}
+                  style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #475569', backgroundColor: '#1e293b', color: '#cbd5e1', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="submit"
+                  disabled={isSavingCreate}
+                  style={{ padding: '8px 18px', borderRadius: '8px', border: 'none', backgroundColor: '#10b981', color: '#022c22', fontSize: '12px', fontWeight: '900', cursor: 'pointer' }}
+                >
+                  {isSavingCreate ? '登録中...' : '💾 Supabaseに登録する'}
+                </button>
+              </div>
+            </form>
+          )}
+
           {questions.length === 0 ? (
             <div style={{ backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', textAlign: 'center', color: '#cbd5e1' }}>
               <p style={{ fontWeight: 'bold', fontSize: '16px', marginBottom: '4px' }}>このSUMMARYの問題は現在準備中です</p>
-              <p style={{ fontSize: '12px', color: '#64748b' }}>SQLを実行して問題データを投入してください。</p>
+              <p style={{ fontSize: '12px', color: '#64748b' }}>上の「➕ 問題追加」ボタンから直接問題を登録できます。</p>
+            </div>
+          ) : isEditingQuestion ? (
+            /* 問題インライン編集フォーム */
+            <div
+              style={{
+                backgroundColor: '#0f172a',
+                border: '1px solid #f59e0b',
+                borderRadius: '16px',
+                padding: '18px',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: '10px',
+                boxShadow: '0 10px 25px rgba(0,0,0,0.5)',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <span style={{ fontSize: '14px', fontWeight: 'bold', color: '#fbbf24' }}>
+                  ✏️ 問 {currentIndex + 1} を直接修正（Supabase即時更新）
+                </span>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>論点・条文タグ</label>
+                <input
+                  type="text"
+                  value={editForm.topic}
+                  onChange={(e) => setEditForm({ ...editForm, topic: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>問題文</label>
+                <textarea
+                  rows={4}
+                  value={editForm.question_text}
+                  onChange={(e) => setEditForm({ ...editForm, question_text: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>正解フラグ</label>
+                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '8px' }}>
+                  <button
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, correct_answer: true })}
+                    style={{
+                      padding: '8px',
+                      borderRadius: '8px',
+                      fontWeight: 'bold',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      border: editForm.correct_answer ? '2px solid #10b981' : '1px solid #334155',
+                      backgroundColor: editForm.correct_answer ? 'rgba(6, 78, 59, 0.7)' : '#1e293b',
+                      color: editForm.correct_answer ? '#6ee7b7' : '#94a3b8',
+                    }}
+                  >
+                    ○ 正しい（true）
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setEditForm({ ...editForm, correct_answer: false })}
+                    style={{
+                      padding: '8px',
+                      borderRadius: '8px',
+                      fontWeight: 'bold',
+                      fontSize: '13px',
+                      cursor: 'pointer',
+                      border: !editForm.correct_answer ? '2px solid #f43f5e' : '1px solid #334155',
+                      backgroundColor: !editForm.correct_answer ? 'rgba(136, 19, 55, 0.7)' : '#1e293b',
+                      color: !editForm.correct_answer ? '#fda4af' : '#94a3b8',
+                    }}
+                  >
+                    ✕ 誤り（false）
+                  </button>
+                </div>
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#fbbf24', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>【判例規範・当てはめ基準】</label>
+                <textarea
+                  rows={4}
+                  value={editForm.point_rule}
+                  onChange={(e) => setEditForm({ ...editForm, point_rule: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '11px', color: '#94a3b8', fontWeight: 'bold', display: 'block', marginBottom: '4px' }}>解説本文</label>
+                <textarea
+                  rows={3}
+                  value={editForm.explanation}
+                  onChange={(e) => setEditForm({ ...editForm, explanation: e.target.value })}
+                  style={darkInputStyle}
+                />
+              </div>
+
+              <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px', marginTop: '4px' }}>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingQuestion(false)}
+                  style={{ padding: '8px 14px', borderRadius: '8px', border: '1px solid #475569', backgroundColor: '#1e293b', color: '#cbd5e1', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer' }}
+                >
+                  キャンセル
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveEditQuestion}
+                  disabled={isSavingEdit}
+                  style={{ padding: '8px 18px', borderRadius: '8px', border: 'none', backgroundColor: '#f59e0b', color: '#1e1b4b', fontSize: '12px', fontWeight: '900', cursor: 'pointer' }}
+                >
+                  {isSavingEdit ? '保存中...' : '💾 変更を保存する'}
+                </button>
+              </div>
             </div>
           ) : (
+            /* 通常問題カード */
             <>
               <div style={{ backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '20px', boxShadow: '0 10px 25px rgba(0,0,0,0.4)' }}>
-                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px' }}>
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px', marginBottom: '12px', flexWrap: 'wrap' }}>
                   <span style={{ fontSize: '12px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: '#1e1b4b', color: '#a5b4fc', border: '1px solid rgba(55, 48, 163, 0.6)' }}>
                     {currentQ.topic}
                   </span>
-                  {streak >= 3 && <span style={{ fontSize: '12px', color: '#fbbf24', fontWeight: 'bold' }}>🔥 {streak} 連続正解</span>}
+
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                    {streak >= 3 && <span style={{ fontSize: '12px', color: '#fbbf24', fontWeight: 'bold' }}>🔥 {streak}</span>}
+                    <button
+                      onClick={handleStartEditQuestion}
+                      title="この問題を修正"
+                      style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(245, 158, 11, 0.5)', color: '#fbbf24', cursor: 'pointer' }}
+                    >
+                      ✏️ 修正
+                    </button>
+                    <button
+                      onClick={handleDeleteQuestion}
+                      title="この問題を削除"
+                      style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.5)', color: '#fb7185', cursor: 'pointer' }}
+                    >
+                      🗑️ 削除
+                    </button>
+                  </div>
                 </div>
                 <p style={{ fontSize: fontSizes.question, lineHeight: '1.7', color: '#f1f5f9', margin: 0, whiteSpace: 'pre-wrap' }}>
                   {currentQ.question_text}
