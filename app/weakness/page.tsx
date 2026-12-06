@@ -923,20 +923,20 @@ export default function WeaknessReviewPage() {
 
             <button
               type="submit"
-              disabled={isSavingCreate}
+              disabled={isCreating}
               style={{
                 width: '100%',
                 padding: '13px',
                 fontSize: '15px',
                 border: 'none',
                 borderRadius: '8px',
-                backgroundColor: isSavingCreate ? '#94a3b8' : '#16a34a',
+                backgroundColor: isCreating ? '#94a3b8' : '#16a34a',
                 color: '#ffffff',
-                cursor: isSavingCreate ? 'not-allowed' : 'pointer',
+                cursor: isCreating ? 'not-allowed' : 'pointer',
                 fontWeight: 'bold',
               }}
             >
-              {isSavingCreate ? '登録中...' : 'Supabaseにこの1件を登録する'}
+              {isCreating ? '登録中...' : 'Supabaseにこの1件を登録する'}
             </button>
           </form>
         )}
