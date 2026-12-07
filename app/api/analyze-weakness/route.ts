@@ -31,7 +31,7 @@ ${weakQuestions || '現在、未克服問題はありません'}
 3. 今週の重点対策アクション（3点）`;
 
     const response = await ai.models.generateContent({
-      model: 'gemini-2.5-flash',
+      model: 'gemini-3.5-flash-lite',
       contents: prompt,
     });
 
