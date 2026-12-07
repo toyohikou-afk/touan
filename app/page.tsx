@@ -906,6 +906,25 @@ export default function Home() {
           >
             <span>🎯 弱点DB</span>
           </Link>
+
+          <Link
+            href="/progress"
+            style={{
+              padding: '8px 14px',
+              borderRadius: '6px',
+              fontWeight: 'bold',
+              backgroundColor: '#faf5ff',
+              color: '#6b21a8',
+              border: '1px solid #d8b4fe',
+              fontSize: '13px',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <span>📊 進捗・AI分析</span>
+          </Link>
         </div>
       </div>
 
