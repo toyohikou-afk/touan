@@ -65,6 +65,8 @@ export default function Home() {
   const targetQuestionIdRef = useRef<number | null>(null);
   const forcedQidRef = useRef<number | null>(null);
   const isInitialRestoringRef = useRef<boolean>(true);
+  const [isSyncLoaded, setIsSyncLoaded] = useState<boolean>(false);
+  const questionsRef = useRef<any[]>([]);
 
   const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
 
@@ -184,11 +186,12 @@ export default function Home() {
           setOnlyMistake(nextMistake);
         }
 
-        // 既に読み込まれている問題リスト内にターゲットIDがあれば即座にジャンプ
-        if (data.current_question_id && questions.length > 0) {
-          const foundIdx = questions.findIndex((q) => q.id === data.current_question_id);
-          if (foundIdx !== -1 && foundIdx !== currentIndex) {
+        // 既に問題リストが読み込み済み（タブ復帰時など）の場合は即座に該当問題へジャンプ
+        if (targetQuestionIdRef.current !== null && questionsRef.current.length > 0) {
+          const foundIdx = questionsRef.current.findIndex((q) => q.id === targetQuestionIdRef.current);
+          if (foundIdx !== -1) {
             setCurrentIndex(foundIdx);
+            targetQuestionIdRef.current = null;
           }
         }
 
@@ -205,8 +208,9 @@ export default function Home() {
       setSyncStatus('error');
     } finally {
       isInitialRestoringRef.current = false;
+      setIsSyncLoaded(true);
     }
-  }, [questions, currentIndex]);
+  }, []);
 
   useEffect(() => {
     const savedScale = localStorage.getItem('yobi_text_scale') as TextScale;
@@ -381,6 +385,7 @@ export default function Home() {
         filtered = filtered.filter((q) => mistakeIds.includes(q.id));
       }
       setQuestions(filtered);
+      questionsRef.current = filtered;
 
       // クラウド復元されたターゲット問題IDがある場合はその位置へジャンプ
       let nextIdx = 0;
@@ -401,8 +406,9 @@ export default function Home() {
   }, []);
 
   useEffect(() => {
+    if (!isSyncLoaded) return;
     fetchQuestionsList();
-  }, [selectedYear, selectedSubject, onlyFrequent, onlyMistake]);
+  }, [isSyncLoaded, selectedYear, selectedSubject, onlyFrequent, onlyMistake]);
 
   const question = questions.length > 0 ? questions[currentIndex] : null;
 
