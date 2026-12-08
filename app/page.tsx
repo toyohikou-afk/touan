@@ -63,6 +63,7 @@ export default function Home() {
   const [syncStatus, setSyncStatus] = useState<'synced' | 'syncing' | 'error'>('synced');
   const [lastSyncedAt, setLastSyncedAt] = useState<string>('');
   const targetQuestionIdRef = useRef<number | null>(null);
+  const forcedQidRef = useRef<number | null>(null);
   const isInitialRestoringRef = useRef<boolean>(true);
 
   const [editingQuestion, setEditingQuestion] = useState<any | null>(null);
@@ -159,20 +160,29 @@ export default function Home() {
         if (typeof data.total_attempts === 'number') setTotalAttempts(data.total_attempts);
         if (typeof data.correct_attempts === 'number') setCorrectAttempts(data.correct_attempts);
 
-        if (data.current_question_id) {
-          targetQuestionIdRef.current = data.current_question_id;
+        if (forcedQidRef.current !== null) {
+          targetQuestionIdRef.current = forcedQidRef.current;
+          setSelectedYear('ALL');
+          setSelectedSubject('ALL');
+          setOnlyFrequent(false);
+          setOnlyMistake(false);
+          forcedQidRef.current = null;
+        } else {
+          if (data.current_question_id) {
+            targetQuestionIdRef.current = data.current_question_id;
+          }
+
+          // フィルター条件がクラウド側と異なる場合は反映（再取得トリガー）
+          const nextYear = data.selected_year || 'ALL';
+          const nextSubj = data.selected_subject || 'ALL';
+          const nextFreq = Boolean(data.only_frequent);
+          const nextMistake = Boolean(data.only_mistake);
+
+          setSelectedYear(nextYear);
+          setSelectedSubject(nextSubj);
+          setOnlyFrequent(nextFreq);
+          setOnlyMistake(nextMistake);
         }
-
-        // フィルター条件がクラウド側と異なる場合は反映（再取得トリガー）
-        const nextYear = data.selected_year || 'ALL';
-        const nextSubj = data.selected_subject || 'ALL';
-        const nextFreq = Boolean(data.only_frequent);
-        const nextMistake = Boolean(data.only_mistake);
-
-        setSelectedYear(nextYear);
-        setSelectedSubject(nextSubj);
-        setOnlyFrequent(nextFreq);
-        setOnlyMistake(nextMistake);
 
         // 既に読み込まれている問題リスト内にターゲットIDがあれば即座にジャンプ
         if (data.current_question_id && questions.length > 0) {
@@ -235,6 +245,13 @@ export default function Home() {
     try {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
+        const qidParam = params.get('qid');
+        if (qidParam && !Number.isNaN(Number(qidParam))) {
+          const qidNum = Number(qidParam);
+          forcedQidRef.current = qidNum;
+          targetQuestionIdRef.current = qidNum;
+          window.history.replaceState({}, '', window.location.pathname);
+        }
         const queryPass = params.get('admin');
 
         if (queryPass) {
@@ -466,6 +483,21 @@ export default function Home() {
       totalAttempts: nextTotal,
       correctAttempts: nextCorrect,
     });
+
+    // 1問ごとの解答履歴を自動記録（進捗・AI分析集計用）
+    supabase
+      .from('tantou_study_logs')
+      .insert({
+        user_id: SYNC_ROW_ID,
+        question_id: question.id,
+        subject: question.subject || '未分類',
+        is_correct: correct,
+      })
+      .then(({ error }) => {
+        if (error) {
+          console.error('学習ログ保存エラー（演習には影響なし）:', error.message);
+        }
+      });
   };
 
   const handlePrev = () => {

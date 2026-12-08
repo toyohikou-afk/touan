@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
-const SYNC_ROW_ID = 'tanto_30_user';
+const SYNC_ROW_ID = 'default_user';
 
 type StudyLog = { id: number; question_id: number; subject: string; is_correct: boolean; answered_at: string };
 type QuestionSummary = { id: number; subject: string; year: string | null; question_num: string | number | null; question_text: string | null };
@@ -168,7 +168,7 @@ export default function ProgressPage() {
       <div style={{ maxWidth: '820px', margin: '0 auto' }}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px', flexWrap: 'wrap', gap: '12px' }}>
           <h1 style={{ fontSize: '24px', fontWeight: 'bold', color: '#1e293b', margin: 0 }}>📊 学習進捗・自動復習スケジュール</h1>
-          <Link href="/tantou" style={{ padding: '10px 18px', backgroundColor: '#2563eb', color: '#ffffff', fontWeight: 'bold', fontSize: '14px', borderRadius: '8px', textDecoration: 'none' }}>📝 短答演習へ戻る</Link>
+          <Link href="/" style={{ padding: '10px 18px', backgroundColor: '#2563eb', color: '#ffffff', fontWeight: 'bold', fontSize: '14px', borderRadius: '8px', textDecoration: 'none' }}>📝 短答演習へ戻る</Link>
         </div>
 
         <div style={{ backgroundColor: '#ffffff', padding: '18px 20px', borderRadius: '12px', boxShadow: '0 1px 2px rgba(0,0,0,0.05)', border: '1px solid #e2e8f0', marginBottom: '20px' }}>
@@ -239,7 +239,7 @@ export default function ProgressPage() {
                     </div>
                     <div style={{ fontSize: '12px', color: '#475569' }}>{item.preview}</div>
                   </div>
-                  <Link href={`/tantou?qid=${item.questionId}`} style={{ padding: '8px 14px', backgroundColor: '#2563eb', color: '#ffffff', fontSize: '12px', fontWeight: 'bold', borderRadius: '6px', textDecoration: 'none', whiteSpace: 'nowrap' }}>▶ 今すぐ復習する</Link>
+                  <Link href={`/?qid=${item.questionId}`} style={{ padding: '8px 14px', backgroundColor: '#2563eb', color: '#ffffff', fontSize: '12px', fontWeight: 'bold', borderRadius: '6px', textDecoration: 'none', whiteSpace: 'nowrap' }}>▶ 今すぐ復習する</Link>
                 </div>
               ))}
             </div>
