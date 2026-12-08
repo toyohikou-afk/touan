@@ -145,8 +145,10 @@ export default function Home() {
         setActiveTab('ichimon');
         window.scrollTo(0, 0);
       }
-    } catch {
-      setAutoIchimonStatus('⚠️ 自動登録に失敗しました（下のボタンから再登録できます）');
+    } catch (err: any) {
+      const msg = err?.message || '不明なエラー';
+      setAutoIchimonStatus(`⚠️ 登録失敗: ${msg}`);
+      if (askJump) alert(`❌ 一問一答DB登録エラー:\n${msg}`);
     } finally {
       setIsCreatingIchimon(false);
     }
