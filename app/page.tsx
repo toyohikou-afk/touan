@@ -1,5 +1,7 @@
 'use client';
 
+import IchimonReviewTab from '@/components/IchimonReviewTab';
+
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
@@ -54,7 +56,7 @@ export default function Home() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [adminPasscode, setAdminPasscode] = useState('');
 
-  const [activeTab, setActiveTab] = useState<'tantou' | 'ronsho'>('tantou');
+  const [activeTab, setActiveTab] = useState<'tantou' | 'ronsho' | 'ichimon'>('tantou');
 
   const [questions, setQuestions] = useState<any[]>([]);
   const [currentIndex, setCurrentIndex] = useState(0);
@@ -116,6 +118,39 @@ export default function Home() {
   const [editArticleNum, setEditArticleNum] = useState('');
   const [editKihan, setEditKihan] = useState('');
   const [editAtehame, setEditAtehame] = useState('');
+  const [ichimonCards, setIchimonCards] = useState<any[]>([]);
+  const [isCreatingIchimon, setIsCreatingIchimon] = useState(false);
+  const [autoIchimonStatus, setAutoIchimonStatus] = useState('');
+  const fetchIchimonCards = useCallback(async () => {
+    const { data } = await supabase.from('tantou_ichimon_cards').select('*').eq('user_id', SYNC_ROW_ID).order('created_at', { ascending: false });
+    if (data) setIchimonCards(data);
+  }, []);
+  useEffect(() => { fetchIchimonCards(); }, [fetchIchimonCards]);
+  const registerIchimon = useCallback(async (targetQ: any, wrongLbls: string[], askJump = false) => {
+    if (!targetQ) return;
+    setIsCreatingIchimon(true);
+    setAutoIchimonStatus('⏳ 間違えた肢を自動解析して重要度付き一問一答DBへ登録中...');
+    try {
+      const res = await fetch('/api/generate-ichimon', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ question: targetQ, wrongLabels: wrongLbls, userId: SYNC_ROW_ID }),
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || '登録エラー');
+      await fetchIchimonCards();
+      const cnt = Array.isArray(data.cards) ? data.cards.length : 1;
+      setAutoIchimonStatus(`✅ 重要度付き一問一答DBに自動登録しました（${cnt}肢）`);
+      if (askJump && confirm(`✅ ${cnt}肢を一問一答DBに登録しました！今すぐ復習タブを開きますか？`)) {
+        setActiveTab('ichimon');
+        window.scrollTo(0, 0);
+      }
+    } catch {
+      setAutoIchimonStatus('⚠️ 自動登録に失敗しました（下のボタンから再登録できます）');
+    } finally {
+      setIsCreatingIchimon(false);
+    }
+  }, [fetchIchimonCards]);
 
   // === Supabaseへ学習状態を保存（クラウド同期書き込み） ===
   const saveSyncStateToCloud = useCallback(async (overrides?: {
@@ -511,6 +546,17 @@ export default function Home() {
       totalAttempts: nextTotal,
       correctAttempts: nextCorrect,
     });
+    if (!correct) {
+      const wrongLbls: string[] = [];
+      if (isMultiChoiceMode && correctAns.length >= 3) {
+        allLabels.slice(0, correctAns.length).forEach((lbl, idx) => {
+          if (subAnswers[lbl] && subAnswers[lbl] !== correctAns[idx]) wrongLbls.push(lbl);
+        });
+      }
+      registerIchimon(question, wrongLbls, false);
+    } else {
+      setAutoIchimonStatus('');
+    }
 
     // 1問ごとの解答履歴を自動記録（進捗・AI分析集計用）
     supabase
@@ -907,6 +953,9 @@ export default function Home() {
           >
             論文・論証カード (anki)
           </button>
+          <button onClick={() => setActiveTab('ichimon')} style={{ padding: '8px 14px', borderRadius: '6px', fontWeight: 'bold', cursor: 'pointer', background: activeTab === 'ichimon' ? '#d97706' : '#fffbeb', color: activeTab === 'ichimon' ? '#fff' : '#b45309', border: '1px solid #f59e0b', fontSize: '13px' }}>
+            ⚡ 一問一答復習 ({ichimonCards.filter((c) => !c.is_mastered).length})
+          </button>
           
           <Link
             href="/tanto"
@@ -1291,6 +1340,12 @@ export default function Home() {
                   )}
 
                   <div style={{ marginTop: '20px' }}>
+                    {autoIchimonStatus && <div style={{ padding: '8px 14px', borderRadius: '8px', marginBottom: '10px', backgroundColor: '#fffbeb', color: '#92400e', border: '1px solid #fcd34d', fontSize: '13px', fontWeight: 'bold' }}>{autoIchimonStatus}</div>}
+                    <div style={{ marginBottom: '10px' }}>
+                      <button type="button" onClick={() => registerIchimon(question, [], true)} disabled={isCreatingIchimon} style={{ background: 'linear-gradient(135deg, #f59e0b, #d97706)', color: '#fff', border: 'none', padding: '10px 18px', borderRadius: '10px', fontSize: '14px', fontWeight: 'bold', cursor: 'pointer' }}>
+                        {isCreatingIchimon ? '⏳ 生成中...' : '⚡ この問題の肢を一問一答DBに追加・再生成'}
+                      </button>
+                    </div>
                     <button onClick={handleSendToAI} style={{ background: 'linear-gradient(135deg, #6c5ce7, #a29bfe)', color: 'white', border: 'none', padding: '12px 20px', borderRadius: '10px', fontSize: '16px', fontWeight: 'bold', cursor: 'pointer', boxShadow: '0 2px 4px rgba(0,0,0,0.1)' }}>
                       ✨ この問題をAIで「論証カード」にする
                     </button>
@@ -1320,6 +1375,7 @@ export default function Home() {
         </div>
       )}
 
+      {activeTab === 'ichimon' && <IchimonReviewTab cards={ichimonCards} setCards={setIchimonCards} textScale={textScale} onBackToTantou={() => setActiveTab('tantou')} />}
       {/* 2. 論文・論証カードタブ */}
       {activeTab === 'ronsho' && (
         <div>
