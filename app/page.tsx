@@ -7,6 +7,28 @@ import { supabase } from '@/lib/supabase';
 // === 文字サイズの状態定義 ===
 type TextScale = 'normal' | 'medium' | 'large';
 
+const textSizeStyles: Record<TextScale, {
+  question: { fontSize: string; lineHeight: string };
+  option: { fontSize: string; lineHeight: string };
+  explanation: { fontSize: string; lineHeight: string };
+}> = {
+  normal: {
+    question: { fontSize: '16px', lineHeight: '1.75' },
+    option: { fontSize: '15px', lineHeight: '1.6' },
+    explanation: { fontSize: '15px', lineHeight: '1.7' },
+  },
+  medium: {
+    question: { fontSize: '20px', lineHeight: '1.8' },
+    option: { fontSize: '18px', lineHeight: '1.7' },
+    explanation: { fontSize: '18px', lineHeight: '1.8' },
+  },
+  large: {
+    question: { fontSize: '24px', lineHeight: '1.85' },
+    option: { fontSize: '21px', lineHeight: '1.75' },
+    explanation: { fontSize: '21px', lineHeight: '1.85' },
+  },
+};
+
 const textSizeClasses: Record<TextScale, { question: string; option: string; explanation: string }> = {
   normal: {
     question: 'text-base leading-relaxed',
@@ -1086,7 +1108,7 @@ export default function Home() {
                     )}
                   </div>
                 </h3>
-                <div className={textSizeClasses[textScale].question} style={{ whiteSpace: 'pre-wrap', overflowWrap: 'break-word', color: '#333' }}>
+                <div style={{ ...textSizeStyles[textScale].question,  whiteSpace: 'pre-wrap', overflowWrap: 'break-word', color: '#333' }}>
                   {question.question_text}
                 </div>
               </div>
@@ -1151,7 +1173,7 @@ export default function Home() {
                         </div>
                       </div>
 
-                      <div className={textSizeClasses[textScale].option} style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                      <div style={{ ...textSizeStyles[textScale].option,  display: 'flex', flexDirection: 'column', gap: '8px' }}>
                         {currentLabels.map((label) => (
                           <div key={label} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', padding: '4px 8px', background: '#f8f9fa', borderRadius: '6px' }}>
                             <span style={{ fontWeight: 'bold', fontSize: '16px', width: '30px', color: '#2c3e50' }}>{label}</span>
@@ -1286,8 +1308,8 @@ export default function Home() {
                     const labels = ['ア', 'イ', 'ウ', 'エ', 'オ'];
                     return (
                       <details key={char} style={{ marginTop: '10px', border: '1px solid #ccc', borderRadius: '5px', background: '#fff' }}>
-                        <summary className={textSizeClasses[textScale].option} style={{ padding: '10px', background: '#f0f8ff', fontWeight: 'bold', cursor: 'pointer' }}>{labels[idx]} の解説を見る</summary>
-                        <p className={textSizeClasses[textScale].explanation} style={{ padding: '15px', margin: 0, whiteSpace: 'pre-wrap', color: '#333' }}>{exp}</p>
+                        <summary style={{ ...textSizeStyles[textScale].option,  padding: '10px', background: '#f0f8ff', fontWeight: 'bold', cursor: 'pointer' }}>{labels[idx]} の解説を見る</summary>
+                        <p style={{ ...textSizeStyles[textScale].explanation,  padding: '15px', margin: 0, whiteSpace: 'pre-wrap', color: '#333' }}>{exp}</p>
                       </details>
                     );
                   })}
@@ -1441,7 +1463,7 @@ export default function Home() {
                         {isEditing ? (
                           <textarea value={editKihan} onChange={(e) => setEditKihan(e.target.value)} style={{ width: '100%', height: '80px', border: '1px solid #ccc', boxSizing: 'border-box' }} />
                         ) : (
-                          <div className={textSizeClasses[textScale].explanation} style={{ whiteSpace: 'pre-wrap', lineHeight: '1.5', color: '#333' }} dangerouslySetInnerHTML={{ __html: k }} />
+                          <div style={{ ...textSizeStyles[textScale].explanation,  whiteSpace: 'pre-wrap', color: '#333' }} dangerouslySetInnerHTML={{ __html: k }} />
                         )}
                       </div>
                       <div style={{ background: '#f8f9fa', padding: '10px', borderRadius: '6px', border: '1px solid #e1e8ed' }}>
@@ -1449,7 +1471,7 @@ export default function Home() {
                         {isEditing ? (
                           <textarea value={editAtehame} onChange={(e) => setEditAtehame(e.target.value)} style={{ width: '100%', height: '80px', border: '1px solid #ccc', boxSizing: 'border-box' }} />
                         ) : (
-                          <div className={textSizeClasses[textScale].explanation} style={{ whiteSpace: 'pre-wrap', lineHeight: '1.5', color: '#333' }} dangerouslySetInnerHTML={{ __html: at }} />
+                          <div style={{ ...textSizeStyles[textScale].explanation,  whiteSpace: 'pre-wrap', color: '#333' }} dangerouslySetInnerHTML={{ __html: at }} />
                         )}
                       </div>
                     </div>
