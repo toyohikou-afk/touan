@@ -62,6 +62,15 @@ const weaknessNavStyle: React.CSSProperties = {
   textDecoration: 'none',
 };
 
+function formatDbHtml(raw: string | null | undefined): string {
+  if (!raw) return '';
+  const hasBlockOrBr = /<(br|p|div|table|ul|ol|li|h[1-6])\b/i.test(raw);
+  if (hasBlockOrBr) {
+    return raw;
+  }
+  return raw.replace(/\n/g, '<br />');
+}
+
 export default function PracticePage() {
   const [adminQuery, setAdminQuery] = useState('');
   const [adminKey, setAdminKey] = useState('');
@@ -511,10 +520,13 @@ export default function PracticePage() {
           </div>
 
           <div style={{ flex: 1, padding: '16px', overflowY: 'auto', fontSize: fontSizes[fontSize].text, lineHeight: fontSizes[fontSize].lh }}>
-            {activeTab === 'problem' && (
-              <div style={{ whiteSpace: 'pre-wrap', fontFamily: 'serif', color: '#1e293b' }}>
+                        {activeTab === 'problem' && (
+              <div style={{ fontFamily: 'serif', color: '#1e293b' }}>
                 <div style={{ marginBottom: '12px', paddingBottom: '8px', borderBottom: '1px solid #e2e8f0', fontSize: '14px', fontWeight: 'bold', color: '#1d4ed8' }}>【{currentProblem.subject}】{currentProblem.target_issue}</div>
-                {currentProblem.fact_context}
+                <div
+                  className="db-html-content"
+                  dangerouslySetInnerHTML={{ __html: formatDbHtml(currentProblem.fact_context) }}
+                />
               </div>
             )}
 
