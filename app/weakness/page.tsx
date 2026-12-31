@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
 
@@ -75,6 +75,8 @@ export default function WeaknessReviewPage() {
   const [currentIndex, setCurrentIndex] = useState<number>(0);
   const [showAnswer, setShowAnswer] = useState<boolean>(false);
   const [loading, setLoading] = useState<boolean>(true);
+  const targetIdRef = useRef<string | null>(null);
+  const [linkNotice, setLinkNotice] = useState<string | null>(null);
 
   // 編集用ステート
   const [isEditing, setIsEditing] = useState<boolean>(false);
@@ -117,6 +119,12 @@ export default function WeaknessReviewPage() {
       if (admin) {
         setAdminQuery(`?admin=${encodeURIComponent(admin)}`);
       }
+      const idParam = params.get('id')?.trim();
+      if (idParam) {
+        targetIdRef.current = idParam;
+        setActiveTab('review');
+        setSelectedSubject('ALL');
+      }
     }
   }, []);
 
@@ -142,9 +150,29 @@ export default function WeaknessReviewPage() {
     const { data, error } = await query;
     if (!error && data) {
       setItems(data);
-      setCurrentIndex(0);
-      setShowAnswer(false);
-      setIsEditing(false);
+      const targetId = targetIdRef.current;
+      if (targetId && selectedSubject === 'ALL') {
+        targetIdRef.current = null;
+        const foundIdx = data.findIndex(
+          (item: { id?: string | number }) => String(item.id) === targetId
+        );
+        if (foundIdx >= 0) {
+          setCurrentIndex(foundIdx);
+          setActiveTab('review');
+          setShowAnswer(false);
+          setIsEditing(false);
+          setLinkNotice(null);
+        } else {
+          setCurrentIndex(0);
+          setShowAnswer(false);
+          setIsEditing(false);
+          setLinkNotice('指定された弱点カードが見つかりませんでした（削除済またはID変更の可能性があります）。');
+        }
+      } else {
+        setCurrentIndex(0);
+        setShowAnswer(false);
+        setIsEditing(false);
+      }
     }
     setLoading(false);
   }, [selectedSubject]);
@@ -458,7 +486,10 @@ export default function WeaknessReviewPage() {
                 <span style={{ fontSize: '12px', fontWeight: 'bold', color: '#64748b' }}>科目:</span>
                 <select
                   value={selectedSubject}
-                  onChange={(e) => setSelectedSubject(e.target.value)}
+                  onChange={(e) => {
+                    setSelectedSubject(e.target.value);
+                    setLinkNotice(null);
+                  }}
                   style={{
                     fontSize: '13px',
                     fontWeight: 'bold',
@@ -532,6 +563,12 @@ export default function WeaknessReviewPage() {
                 </div>
               )}
             </div>
+
+            {linkNotice && (
+              <div style={{ backgroundColor: '#fffbeb', border: '1px solid #fde68a', borderRadius: '8px', padding: '10px 14px', fontSize: '13px', color: '#92400e', fontWeight: 'bold' }}>
+                ⚠️ {linkNotice}
+              </div>
+            )}
 
             {loading ? (
               <div style={{ textAlign: 'center', padding: '48px', fontWeight: 'bold', color: '#64748b' }}>

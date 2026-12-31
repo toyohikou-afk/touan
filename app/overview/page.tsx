@@ -310,6 +310,14 @@ export default function OverviewPage() {
           -webkit-box-orient: vertical;
           overflow: hidden;
         }
+        .ov-item-link {
+          color: #1d4ed8;
+          text-decoration: none;
+        }
+        .ov-item-link:hover {
+          text-decoration: underline;
+          text-underline-offset: 2px;
+        }
         .ov-badge {
           display: inline-flex;
           align-items: center;
@@ -345,6 +353,10 @@ export default function OverviewPage() {
             display: block !important;
             -webkit-line-clamp: unset !important;
             overflow: visible !important;
+          }
+          .ov-item-link {
+            color: #0f172a !important;
+            text-decoration: none !important;
           }
           * {
             -webkit-print-color-adjust: exact;
@@ -667,7 +679,12 @@ export default function OverviewPage() {
                                   >
                                     {uniqueRelated.map((w) => (
                                       <li key={w.id}>
-                                        [{w.subject}] {w.topic}
+                                        <Link
+                                          href={`/weakness?id=${encodeURIComponent(w.id)}`}
+                                          className="ov-item-link"
+                                        >
+                                          [{w.subject}] {w.topic}
+                                        </Link>
                                       </li>
                                     ))}
                                   </ul>
@@ -735,7 +752,14 @@ export default function OverviewPage() {
                                   }}
                                 >
                                   {uniqueItems.map((w) => (
-                                    <li key={w.id}>{w.topic}</li>
+                                    <li key={w.id}>
+                                      <Link
+                                        href={`/weakness?id=${encodeURIComponent(w.id)}`}
+                                        className="ov-item-link"
+                                      >
+                                        {w.topic}
+                                      </Link>
+                                    </li>
                                   ))}
                                 </ul>
                               ) : (
@@ -965,7 +989,13 @@ export default function OverviewPage() {
                               fontWeight: 'bold',
                             }}
                           >
-                            <span>{w.topic}</span>
+                            <Link
+                              href={`/weakness?id=${encodeURIComponent(w.id)}`}
+                              className="ov-item-link"
+                              title="弱点DBでこのカードを開く"
+                            >
+                              {w.topic}
+                            </Link>
                             {isDup && (
                               <span
                                 className="ov-badge"

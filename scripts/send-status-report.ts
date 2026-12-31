@@ -149,6 +149,19 @@ function buildEmail(params: {
   const systems = Array.isArray(summary.systems) ? summary.systems : [];
   const weaknessItems = Array.isArray(summary.weaknessItems) ? summary.weaknessItems : [];
   const weakMap = new Map(weaknessItems.map((w) => [w.id, w]));
+  const mailOrigin = (() => {
+    if (!overviewUrl || !/^https?:\/\//i.test(overviewUrl)) return '';
+    try {
+      const u = new URL(overviewUrl);
+      return u.protocol === 'https:' || u.protocol === 'http:' ? u.origin : '';
+    } catch {
+      return '';
+    }
+  })();
+  const buildWeaknessUrl = (id: string): string => {
+    if (!mailOrigin || !id) return '';
+    return `${mailOrigin}/weakness?id=${encodeURIComponent(id)}`;
+  };
   const bySubjectEntries = Object.entries(summary.weaknessSummary?.bySubject ?? {}).sort(
     (a, b) => b[1] - a[1]
   );
@@ -221,7 +234,15 @@ function buildEmail(params: {
           const relatedHtml = related.length
             ? `<div style="margin-top:6px;padding:8px 10px;background:#f8fafc;border-left:3px solid #93c5fd;font-size:13px;line-height:1.6;color:#334155;">
                 <strong>関連弱点（${related.length}件）:</strong><br>
-                ${related.map((r) => `・[${escapeHtml(r.subject)}] ${escapeHtml(r.topic)}`).join('<br>')}
+                ${related
+                  .map((r) => {
+                    const itemUrl = buildWeaknessUrl(r.id);
+                    const label = `[${escapeHtml(r.subject)}] ${escapeHtml(r.topic)}`;
+                    return itemUrl
+                      ? `・<a href="${escapeHtml(itemUrl)}" style="color:#1d4ed8;text-decoration:underline;">${label}</a>`
+                      : `・${label}`;
+                  })
+                  .join('<br>')}
               </div>`
             : '';
           return `
@@ -253,7 +274,15 @@ function buildEmail(params: {
               ${
                 related.length
                   ? `<ul style="margin:6px 0 0;padding-left:18px;font-size:13px;line-height:1.55;color:#4b5563;">
-                      ${related.map((r) => `<li>${escapeHtml(r.topic)}</li>`).join('')}
+                      ${related
+                        .map((r) => {
+                          const itemUrl = buildWeaknessUrl(r.id);
+                          const label = escapeHtml(r.topic);
+                          return itemUrl
+                            ? `<li><a href="${escapeHtml(itemUrl)}" style="color:#1d4ed8;text-decoration:underline;">${label}</a></li>`
+                            : `<li>${label}</li>`;
+                        })
+                        .join('')}
                     </ul>`
                   : ''
               }
@@ -403,7 +432,10 @@ function buildEmail(params: {
       const secondaryUrl = secondary ? toAbsoluteAppUrl(appOrigin, secondary.href) : '';
       if (primaryUrl) textLines.push(`   → ${primary.label.replace(' →', '')}: ${primaryUrl}`);
       if (secondary && secondaryUrl) textLines.push(`   → ${secondary.label.replace(' →', '')}: ${secondaryUrl}`);
-      for (const r of related) textLines.push(`   ・[${r.subject}] ${r.topic}`);
+      for (const r of related) {
+        const itemUrl = buildWeaknessUrl(r.id);
+        textLines.push(`   ・[${r.subject}] ${r.topic}${itemUrl ? ` (${itemUrl})` : ''}`);
+      }
     }
     textLines.push('');
   }
