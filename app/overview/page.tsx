@@ -140,6 +140,150 @@ function formatDateTime(iso: string | null): string {
   return d.toLocaleString('ja-JP');
 }
 
+const DAY_TAG_BY_NUM: Record<number, string> = {
+  1: 'DAY001_CAPACITY',
+  2: 'DAY002_FALSE_REPR',
+  3: 'DAY003_MISTAKE_FRAUD',
+  4: 'DAY004_AGENCY',
+  5: 'DAY005_PRESCRIPTION',
+  6: 'DAY006_GENERAL_MIX',
+  7: 'DAY007_SUMMARY_FACTS',
+  8: 'DAY008_PROPERTY_177',
+  9: 'DAY009_ACQUISITION',
+  10: 'DAY010_POSSESSION',
+  11: 'DAY011_CO_OWNERSHIP',
+  12: 'DAY012_SECURITY_MORTGAGE',
+  13: 'DAY013_PLEDGE_LIEN',
+  14: 'DAY014_PROPERTY_SUMMARY',
+  15: 'DAY015_OBLIGATION_GENERAL',
+  16: 'DAY016_ASSET_PROTECTION',
+  17: 'DAY017_MULTI_PARTY_GUARANTEE',
+  18: 'DAY018_ASSIGNMENT_ASSUMPTION',
+  19: 'DAY019_PERFORMANCE_SUBROGATION',
+  20: 'DAY020_SETOFF_EXTINCTION',
+  21: 'DAY021_CONTRACT_GENERAL',
+  22: 'DAY022_CONTRACT_SALE',
+  23: 'DAY023_CONTRACT_LEASE',
+  24: 'DAY024_CONTRACT_SERVICE',
+  25: 'DAY025_QUASI_CONTRACT',
+  26: 'DAY026_TORTS',
+  27: 'DAY027_FAMILY_RELATIONS',
+  28: 'DAY028_SUCCESSION',
+  29: 'DAY029_WILL_RESERVED_SHARE',
+  30: 'DAY030_CIVIL_CODE_MASTER',
+  31: 'DAY031_CORP_FORMATION',
+  32: 'DAY032_CORP_SHARES',
+  33: 'DAY033_CORP_FINANCING',
+  34: 'DAY034_CORP_SHAREHOLDERS_MEETING',
+  35: 'DAY035_CORP_DIRECTORS_BOARD',
+  36: 'DAY036_CORP_OFFICER_LIABILITY',
+  37: 'DAY037_CORP_AUDIT_COMMITTEES',
+  38: 'DAY038_CORP_ACCOUNTING_DIVIDEND',
+  39: 'DAY039_CORP_MERGER_SPLIT',
+  40: 'DAY040_CORP_REORGANIZATION_MASTER',
+};
+
+const VALID_DAY_TAGS = new Set(Object.values(DAY_TAG_BY_NUM));
+
+interface ActionLink {
+  href: string;
+  label: string;
+}
+
+function resolvePriorityLinks(
+  p: { target_system?: string; action?: string },
+  hasRelatedWeaknesses: boolean
+): { primary: ActionLink; secondary: ActionLink | null } {
+  const sysText = (p.target_system || '').normalize('NFKC');
+  const actText = (p.action || '').normalize('NFKC');
+  const combined = `${sysText} ${actText}`;
+  const sysLower = sysText.toLowerCase();
+  const actLower = actText.toLowerCase();
+
+  let dayTarget: ActionLink | null = null;
+  const tagMatch = combined.match(/DAY\d{3}_[A-Z0-9_]+/i);
+  if (tagMatch) {
+    const upperTag = tagMatch[0].toUpperCase();
+    if (VALID_DAY_TAGS.has(upperTag)) {
+      const dayNum = parseInt(upperTag.slice(3, 6), 10);
+      dayTarget = {
+        href: `/tanto?summary=${upperTag}`,
+        label: `Day ${dayNum} 肢別を開く →`,
+      };
+    }
+  }
+  if (!dayTarget) {
+    const numMatch = combined.match(/(?:day\s*0*(\d{1,2})|第\s*(\d{1,2})\s*日|(\d{1,2})\s*日目)(?!\d)/i);
+    const numStr = numMatch?.[1] || numMatch?.[2] || numMatch?.[3];
+    if (numStr) {
+      const num = parseInt(numStr, 10);
+      const tag = DAY_TAG_BY_NUM[num];
+      if (tag) {
+        dayTarget = {
+          href: `/tanto?summary=${tag}`,
+          label: `Day ${num} 肢別を開く →`,
+        };
+      }
+    }
+  }
+
+  const qidMatch = combined.match(/(?:\?qid=|qid[:=\s]+)(\d+)/i);
+  const qidTarget: ActionLink | null = qidMatch
+    ? { href: `/?qid=${qidMatch[1]}`, label: `過去問 #${qidMatch[1]} を開く →` }
+    : null;
+
+  const matchRoute = (textLower: string): ActionLink | null => {
+    if (/(tanto(?!u)|肢別|日程|スケジュール)/.test(textLower)) {
+      return dayTarget ?? { href: '/tanto', label: '短答肢別を開く →' };
+    }
+    if (/(一問一答|過去問|yobi_db|tantou)/.test(textLower)) {
+      return qidTarget ?? { href: '/', label: '短答・一問一答を開く →' };
+    }
+    if (/短答/.test(textLower)) {
+      if (/(一問一答|過去問|yobi_db)/.test(actLower)) {
+        return qidTarget ?? { href: '/', label: '短答・一問一答を開く →' };
+      }
+      return dayTarget ?? { href: '/tanto', label: '短答肢別を開く →' };
+    }
+    if (/(弱点|weakness|要強化|期限到来)/.test(textLower)) {
+      return { href: '/weakness', label: '弱点DBを開く →' };
+    }
+    if (/(暗記|論証カード|論証暗記|anki)/.test(textLower)) {
+      return { href: '/anki', label: '暗記カードを開く →' };
+    }
+    if (/(履歴|dashboard|ダッシュボード|ai分析)/.test(textLower)) {
+      return { href: '/dashboard', label: '答案履歴を開く →' };
+    }
+    if (/(論文|起案|答案|practice|cbt)/.test(textLower)) {
+      return { href: '/practice', label: '論文起案室を開く →' };
+    }
+    if (/採点/.test(textLower)) {
+      return { href: '/dashboard', label: '答案履歴を開く →' };
+    }
+    if (/(ドリル|drill)/.test(textLower)) {
+      return { href: '/drill', label: 'ドリルを開く →' };
+    }
+    if (/論証/.test(textLower)) {
+      return { href: '/', label: '論証・短答を開く →' };
+    }
+    return null;
+  };
+
+  const primary: ActionLink =
+    matchRoute(sysLower) ??
+    dayTarget ??
+    qidTarget ??
+    matchRoute(actLower) ??
+    (hasRelatedWeaknesses
+      ? { href: '/weakness', label: '弱点DBを開く →' }
+      : { href: '/', label: '学習トップを開く →' });
+
+  const secondary: ActionLink | null =
+    dayTarget && primary.href !== dayTarget.href ? dayTarget : null;
+
+  return { primary, secondary };
+}
+
 export default function OverviewPage() {
   const [snapshot, setSnapshot] = useState<SnapshotRow | null>(null);
   const [loading, setLoading] = useState(true);
@@ -561,10 +705,63 @@ export default function OverviewPage() {
                             p.related_weakness_ids,
                             weaknessMap
                           );
+                          const { primary, secondary } = resolvePriorityLinks(
+                            p,
+                            uniqueRelated.length > 0
+                          );
                           return (
                             <li key={i}>
-                              <div>
-                                <strong>[{p.target_system}]</strong> {p.action}
+                              <div
+                                style={{
+                                  display: 'flex',
+                                  flexWrap: 'wrap',
+                                  alignItems: 'center',
+                                  gap: '6px 10px',
+                                }}
+                              >
+                                <span>
+                                  <strong>[{p.target_system}]</strong> {p.action}
+                                </span>
+                                <Link
+                                  href={primary.href}
+                                  className="no-print"
+                                  style={{
+                                    display: 'inline-flex',
+                                    alignItems: 'center',
+                                    padding: '2px 10px',
+                                    borderRadius: '999px',
+                                    background: '#eff6ff',
+                                    border: '1px solid #93c5fd',
+                                    color: '#1d4ed8',
+                                    fontSize: sz.small,
+                                    fontWeight: 700,
+                                    textDecoration: 'none',
+                                    whiteSpace: 'nowrap',
+                                  }}
+                                >
+                                  {primary.label}
+                                </Link>
+                                {secondary && (
+                                  <Link
+                                    href={secondary.href}
+                                    className="no-print"
+                                    style={{
+                                      display: 'inline-flex',
+                                      alignItems: 'center',
+                                      padding: '2px 10px',
+                                      borderRadius: '999px',
+                                      background: '#f0fdf4',
+                                      border: '1px solid #86efac',
+                                      color: '#166534',
+                                      fontSize: sz.small,
+                                      fontWeight: 700,
+                                      textDecoration: 'none',
+                                      whiteSpace: 'nowrap',
+                                    }}
+                                  >
+                                    {secondary.label}
+                                  </Link>
+                                )}
                               </div>
                               {uniqueRelated.length > 0 && (
                                 <div
@@ -576,8 +773,30 @@ export default function OverviewPage() {
                                     color: '#475569',
                                   }}
                                 >
-                                  <div style={{ fontWeight: 600, marginBottom: '2px' }}>
-                                    関連弱点（{uniqueRelated.length}件）
+                                  <div
+                                    style={{
+                                      display: 'flex',
+                                      flexWrap: 'wrap',
+                                      alignItems: 'center',
+                                      gap: '8px',
+                                      fontWeight: 600,
+                                      marginBottom: '2px',
+                                    }}
+                                  >
+                                    <span>関連弱点（{uniqueRelated.length}件）</span>
+                                    {primary.href !== '/weakness' && (
+                                      <Link
+                                        href="/weakness"
+                                        className="no-print"
+                                        style={{
+                                          color: '#2563eb',
+                                          fontWeight: 600,
+                                          textDecoration: 'none',
+                                        }}
+                                      >
+                                        弱点DBで確認 →
+                                      </Link>
+                                    )}
                                   </div>
                                   <ul
                                     style={{
