@@ -3,16 +3,8 @@
 import React, { useState, useEffect, Suspense, useCallback, useMemo } from 'react';
 import { useSearchParams, useRouter } from 'next/navigation';
 import Link from 'next/link';
-import { createClient } from '@supabase/supabase-js';
-
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL || '';
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || '';
-
-const supabase = createClient(supabaseUrl, supabaseKey, {
-  global: {
-    fetch: (url, options) => fetch(url, { ...options, cache: 'no-store' }),
-  },
-});
+import { supabase } from '@/lib/supabase';
+import { useIsAdmin } from '@/components/AdminContext';
 
 interface SummaryOption {
   subject: string;
@@ -101,6 +93,7 @@ function TantoPracticeContent() {
   const router = useRouter();
   const searchParams = useSearchParams();
   const urlSummaryParam = searchParams.get('summary');
+  const { isAdmin, isAuthLoaded } = useIsAdmin();
 
   const [syncKey, setSyncKey] = useState<string>('ufu');
   const [isEditingKey, setIsEditingKey] = useState(false);
@@ -158,6 +151,7 @@ function TantoPracticeContent() {
       newTotal: number,
       newStreak: number
     ) => {
+      if (!isAdmin) return;
       setSyncStatus('saving');
       setErrorDetail('');
       try {
@@ -201,11 +195,17 @@ function TantoPracticeContent() {
         setErrorDetail(err instanceof Error ? err.message : '通信エラー');
       }
     },
-    [syncKey]
+    [syncKey, isAdmin]
   );
 
   const forceFetchLatestFromCloud = useCallback(
     async (currentKey: string, currentTag: string | null, currentQuestionsLen: number) => {
+      if (!isAdmin) {
+        if (!currentTag) {
+          setActiveSummaryTag(urlSummaryParam || 'DAY022_CONTRACT_SALE');
+        }
+        return;
+      }
       setSyncStatus('saving');
       try {
         const { data: latestRecord, error } = await supabase
@@ -254,23 +254,26 @@ function TantoPracticeContent() {
         setErrorDetail(err instanceof Error ? err.message : '同期エラー');
       }
     },
-    [router, urlSummaryParam]
+    [router, urlSummaryParam, isAdmin]
   );
 
   useEffect(() => {
+    if (!isAuthLoaded) return;
     const savedKey = localStorage.getItem('yobi_tanto_synckey') || 'ufu';
     setSyncKey(savedKey);
     setTempKey(savedKey);
 
     if (urlSummaryParam) {
       setActiveSummaryTag(urlSummaryParam);
-    } else {
+    } else if (isAdmin) {
       forceFetchLatestFromCloud(savedKey, null, 0);
+    } else {
+      setActiveSummaryTag('DAY022_CONTRACT_SALE');
     }
-  }, [urlSummaryParam, forceFetchLatestFromCloud]);
+  }, [isAuthLoaded, isAdmin, urlSummaryParam, forceFetchLatestFromCloud]);
 
   useEffect(() => {
-    if (!activeSummaryTag) return;
+    if (!activeSummaryTag || !isAuthLoaded) return;
 
     async function loadData() {
       setLoading(true);
@@ -287,7 +290,7 @@ function TantoPracticeContent() {
       const loaded = qData || [];
       setQuestions(loaded);
 
-      if (loaded.length > 0 && activeSummaryTag) {
+      if (loaded.length > 0 && activeSummaryTag && isAdmin) {
         const { data: syncData } = await supabase
           .from('user_sync_progress')
           .select('*')
@@ -314,16 +317,21 @@ function TantoPracticeContent() {
           setStats({ correct: 0, total: 0 });
           setStreak(0);
         }
+      } else {
+        setCurrentIndex(0);
+        setUserAnswers({});
+        setStats({ correct: 0, total: 0 });
+        setStreak(0);
       }
       setLoading(false);
-      setSyncStatus('saved');
+      setSyncStatus(isAdmin ? 'saved' : 'idle');
     }
     loadData();
-  }, [activeSummaryTag, syncKey]);
+  }, [activeSummaryTag, syncKey, isAdmin, isAuthLoaded]);
 
   useEffect(() => {
     const handleWakeUp = () => {
-      if (document.visibilityState === 'visible' && !urlSummaryParam) {
+      if (document.visibilityState === 'visible' && !urlSummaryParam && isAdmin) {
         forceFetchLatestFromCloud(syncKey, activeSummaryTag, questions.length);
       }
     };
@@ -333,7 +341,7 @@ function TantoPracticeContent() {
       window.removeEventListener('focus', handleWakeUp);
       document.removeEventListener('visibilitychange', handleWakeUp);
     };
-  }, [syncKey, activeSummaryTag, questions.length, urlSummaryParam, forceFetchLatestFromCloud]);
+  }, [syncKey, activeSummaryTag, questions.length, urlSummaryParam, isAdmin, forceFetchLatestFromCloud]);
 
   const currentQ = questions[currentIndex];
   const selectedAnswer = userAnswers[currentIndex] ?? null;
@@ -341,7 +349,7 @@ function TantoPracticeContent() {
 
   // --- 問題の修正（UPDATE） ---
   const handleStartEditQuestion = () => {
-    if (!currentQ) return;
+    if (!isAdmin || !currentQ) return;
     setIsCreatingQuestion(false);
     setEditForm({
       topic: currentQ.topic || '',
@@ -354,7 +362,7 @@ function TantoPracticeContent() {
   };
 
   const handleSaveEditQuestion = async () => {
-    if (!currentQ) return;
+    if (!isAdmin || !currentQ) return;
     if (!editForm.question_text.trim()) {
       alert('問題文を入力してください。');
       return;
@@ -379,7 +387,6 @@ function TantoPracticeContent() {
       return;
     }
 
-    // 画面上の問題リストを即座に更新
     const updatedList = questions.map((q) =>
       q.id === currentQ.id
         ? {
@@ -398,7 +405,7 @@ function TantoPracticeContent() {
 
   // --- 問題の削除（DELETE） ---
   const handleDeleteQuestion = async () => {
-    if (!currentQ || !activeSummaryTag) return;
+    if (!isAdmin || !currentQ || !activeSummaryTag) return;
     if (!confirm(`問 ${currentIndex + 1}（${currentQ.topic}）をデータベースから完全に削除しますか？`)) return;
 
     const { error } = await supabase.from('tanto_questions').delete().eq('id', currentQ.id);
@@ -411,7 +418,6 @@ function TantoPracticeContent() {
     setQuestions(updatedList);
     setIsEditingQuestion(false);
 
-    // 回答履歴のインデックス調整
     const nextIdx = currentIndex >= updatedList.length ? Math.max(0, updatedList.length - 1) : currentIndex;
     setCurrentIndex(nextIdx);
     const newAnswers: Record<number, boolean> = {};
@@ -427,7 +433,7 @@ function TantoPracticeContent() {
   // --- 新規問題登録（INSERT） ---
   const handleSaveCreateQuestion = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeSummaryTag) return;
+    if (!isAdmin || !activeSummaryTag) return;
     if (!createForm.question_text.trim()) {
       alert('問題文を入力してください。');
       return;
@@ -485,7 +491,9 @@ function TantoPracticeContent() {
     setStats({ correct: newCorrect, total: newTotal });
     setStreak(newStreak);
 
-    saveSyncProgress(activeSummaryTag, currentIndex, newAnswers, newCorrect, newTotal, newStreak);
+    if (isAdmin) {
+      saveSyncProgress(activeSummaryTag, currentIndex, newAnswers, newCorrect, newTotal, newStreak);
+    }
   };
 
   const handlePrev = () => {
@@ -493,7 +501,9 @@ function TantoPracticeContent() {
       setIsEditingQuestion(false);
       const nextIdx = currentIndex - 1;
       setCurrentIndex(nextIdx);
-      saveSyncProgress(activeSummaryTag, nextIdx, userAnswers, stats.correct, stats.total, streak);
+      if (isAdmin) {
+        saveSyncProgress(activeSummaryTag, nextIdx, userAnswers, stats.correct, stats.total, streak);
+      }
     }
   };
 
@@ -503,7 +513,9 @@ function TantoPracticeContent() {
       setIsEditingQuestion(false);
       const nextIdx = currentIndex + 1;
       setCurrentIndex(nextIdx);
-      saveSyncProgress(activeSummaryTag, nextIdx, userAnswers, stats.correct, stats.total, streak);
+      if (isAdmin) {
+        saveSyncProgress(activeSummaryTag, nextIdx, userAnswers, stats.correct, stats.total, streak);
+      }
     } else {
       alert(`🎉 演習完了！ 正解数: ${stats.correct} / ${questions.length}`);
     }
@@ -512,6 +524,8 @@ function TantoPracticeContent() {
   const switchAndMarkSummary = async (nextTag: string) => {
     setActiveSummaryTag(nextTag);
     router.replace(`/tanto?summary=${nextTag}`);
+
+    if (!isAdmin) return;
 
     const { data: existing } = await supabase
       .from('user_sync_progress')
@@ -552,7 +566,9 @@ function TantoPracticeContent() {
     setStats({ correct: 0, total: 0 });
     setStreak(0);
     setIsEditingQuestion(false);
-    await saveSyncProgress(activeSummaryTag, 0, {}, 0, 0, 0);
+    if (isAdmin) {
+      await saveSyncProgress(activeSummaryTag, 0, {}, 0, 0, 0);
+    }
   };
 
   const fontSizes = {
@@ -564,7 +580,7 @@ function TantoPracticeContent() {
   if (loading || !activeSummaryTag) {
     return (
       <div style={{ display: 'flex', height: '100vh', alignItems: 'center', justifyContent: 'center', backgroundColor: '#020617', color: '#94a3b8', fontFamily: 'monospace', fontSize: '14px' }}>
-        最新の学習DAYと進捗を同期中...
+        問題を読み込み中...
       </div>
     );
   }
@@ -593,34 +609,42 @@ function TantoPracticeContent() {
             </Link>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', fontSize: '11px', flexShrink: 0 }}>
-              {syncStatus === 'saving' && (
-                <span style={{ color: '#fbbf24', fontFamily: 'monospace' }}>同期中...</span>
-              )}
-              {syncStatus === 'error' && (
-                <span title={errorDetail} style={{ color: '#fb7185', fontFamily: 'monospace', fontWeight: 'bold' }}>
-                  ⚠失敗
+              {isAdmin ? (
+                <>
+                  {syncStatus === 'saving' && (
+                    <span style={{ color: '#fbbf24', fontFamily: 'monospace' }}>同期中...</span>
+                  )}
+                  {syncStatus === 'error' && (
+                    <span title={errorDetail} style={{ color: '#fb7185', fontFamily: 'monospace', fontWeight: 'bold' }}>
+                      ⚠失敗
+                    </span>
+                  )}
+                  {(syncStatus === 'saved' || syncStatus === 'idle') && (
+                    <button
+                      onClick={() => forceFetchLatestFromCloud(syncKey, activeSummaryTag, questions.length)}
+                      title="タップしてクラウドの最新DAY・進捗を手動読込"
+                      style={{ color: '#34d399', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: 'rgba(6, 78, 59, 0.5)', border: '1px solid #047857', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer' }}
+                    >
+                      <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#34d399', display: 'inline-block' }}></span>
+                      同期
+                    </button>
+                  )}
+                  <button
+                    onClick={() => setIsEditingKey(!isEditingKey)}
+                    style={{ color: '#94a3b8', textDecoration: 'underline', fontFamily: 'monospace', background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}
+                  >
+                    [{syncKey}]
+                  </button>
+                </>
+              ) : (
+                <span style={{ color: '#94a3b8', fontSize: '11px', backgroundColor: '#0f172a', border: '1px solid #334155', padding: '4px 8px', borderRadius: '6px' }}>
+                  ゲスト閲覧
                 </span>
               )}
-              {(syncStatus === 'saved' || syncStatus === 'idle') && (
-                <button
-                  onClick={() => forceFetchLatestFromCloud(syncKey, activeSummaryTag, questions.length)}
-                  title="タップしてクラウドの最新DAY・進捗を手動読込"
-                  style={{ color: '#34d399', fontFamily: 'monospace', display: 'flex', alignItems: 'center', gap: '4px', backgroundColor: 'rgba(6, 78, 59, 0.5)', border: '1px solid #047857', padding: '4px 8px', borderRadius: '6px', cursor: 'pointer' }}
-                >
-                  <span style={{ width: '6px', height: '6px', borderRadius: '50%', backgroundColor: '#34d399', display: 'inline-block' }}></span>
-                  同期
-                </button>
-              )}
-              <button
-                onClick={() => setIsEditingKey(!isEditingKey)}
-                style={{ color: '#94a3b8', textDecoration: 'underline', fontFamily: 'monospace', background: 'none', border: 'none', cursor: 'pointer', padding: '2px' }}
-              >
-                [{syncKey}]
-              </button>
             </div>
           </div>
 
-          {syncStatus === 'error' && errorDetail && (
+          {isAdmin && syncStatus === 'error' && errorDetail && (
             <div style={{ marginBottom: '8px', borderRadius: '6px', backgroundColor: 'rgba(76, 5, 25, 0.8)', border: '1px solid #be123c', padding: '6px 10px', fontSize: '11px', color: '#fecdd3' }}>
               同期エラー: {errorDetail}
             </div>
@@ -659,7 +683,7 @@ function TantoPracticeContent() {
             </div>
           </div>
 
-          {isEditingKey && (
+          {isAdmin && isEditingKey && (
             <div style={{ display: 'flex', alignItems: 'center', gap: '6px', marginBottom: '10px', backgroundColor: '#0f172a', border: '1px solid #334155', padding: '8px', borderRadius: '8px', fontSize: '12px' }}>
               <span style={{ color: '#cbd5e1', fontWeight: 'bold' }}>同期ID:</span>
               <input
@@ -747,24 +771,26 @@ function TantoPracticeContent() {
             </div>
 
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <button
-                onClick={() => {
-                  setIsEditingQuestion(false);
-                  setIsCreatingQuestion(!isCreatingQuestion);
-                }}
-                style={{
-                  fontSize: '11px',
-                  fontWeight: 'bold',
-                  backgroundColor: isCreatingQuestion ? '#334155' : 'rgba(16, 185, 129, 0.2)',
-                  border: '1px solid rgba(16, 185, 129, 0.6)',
-                  color: '#6ee7b7',
-                  padding: '4px 8px',
-                  borderRadius: '6px',
-                  cursor: 'pointer',
-                }}
-              >
-                {isCreatingQuestion ? '× 閉じる' : '➕ 問題追加'}
-              </button>
+              {isAdmin && (
+                <button
+                  onClick={() => {
+                    setIsEditingQuestion(false);
+                    setIsCreatingQuestion(!isCreatingQuestion);
+                  }}
+                  style={{
+                    fontSize: '11px',
+                    fontWeight: 'bold',
+                    backgroundColor: isCreatingQuestion ? '#334155' : 'rgba(16, 185, 129, 0.2)',
+                    border: '1px solid rgba(16, 185, 129, 0.6)',
+                    color: '#6ee7b7',
+                    padding: '4px 8px',
+                    borderRadius: '6px',
+                    cursor: 'pointer',
+                  }}
+                >
+                  {isCreatingQuestion ? '× 閉じる' : '➕ 問題追加'}
+                </button>
+              )}
               <span style={{ fontWeight: 'bold', color: accuracy >= 80 ? '#34d399' : '#fbbf24' }}>定着率: {accuracy}%</span>
               <button onClick={handleResetSession} style={{ fontSize: '11px', color: '#94a3b8', textDecoration: 'underline', background: 'none', border: 'none', cursor: 'pointer' }}>最初から</button>
             </div>
@@ -774,7 +800,7 @@ function TantoPracticeContent() {
         {/* メイン領域 */}
         <main style={{ margin: 'auto 0', padding: '12px 0' }}>
           {/* 新規問題登録フォーム */}
-          {isCreatingQuestion && (
+          {isAdmin && isCreatingQuestion && (
             <form
               onSubmit={handleSaveCreateQuestion}
               style={{
@@ -900,9 +926,11 @@ function TantoPracticeContent() {
           {questions.length === 0 ? (
             <div style={{ backgroundColor: '#0f172a', border: '1px solid #1e293b', borderRadius: '16px', padding: '24px', textAlign: 'center', color: '#cbd5e1' }}>
               <p style={{ fontWeight: 'bold', fontSize: '16px', marginBottom: '4px' }}>このSUMMARYの問題は現在準備中です</p>
-              <p style={{ fontSize: '12px', color: '#64748b' }}>上の「➕ 問題追加」ボタンから直接問題を登録できます。</p>
+              <p style={{ fontSize: '12px', color: '#64748b' }}>
+                {isAdmin ? '上の「➕ 問題追加」ボタンから直接問題を登録できます。' : '管理者による問題登録後に表示されます。'}
+              </p>
             </div>
-          ) : isEditingQuestion ? (
+          ) : isAdmin && isEditingQuestion ? (
             /* 問題インライン編集フォーム */
             <div
               style={{
@@ -1029,20 +1057,24 @@ function TantoPracticeContent() {
 
                   <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
                     {streak >= 3 && <span style={{ fontSize: '12px', color: '#fbbf24', fontWeight: 'bold' }}>🔥 {streak}</span>}
-                    <button
-                      onClick={handleStartEditQuestion}
-                      title="この問題を修正"
-                      style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(245, 158, 11, 0.5)', color: '#fbbf24', cursor: 'pointer' }}
-                    >
-                      ✏️ 修正
-                    </button>
-                    <button
-                      onClick={handleDeleteQuestion}
-                      title="この問題を削除"
-                      style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.5)', color: '#fb7185', cursor: 'pointer' }}
-                    >
-                      🗑️ 削除
-                    </button>
+                    {isAdmin && (
+                      <>
+                        <button
+                          onClick={handleStartEditQuestion}
+                          title="この問題を修正"
+                          style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: 'rgba(245, 158, 11, 0.15)', border: '1px solid rgba(245, 158, 11, 0.5)', color: '#fbbf24', cursor: 'pointer' }}
+                        >
+                          ✏️ 修正
+                        </button>
+                        <button
+                          onClick={handleDeleteQuestion}
+                          title="この問題を削除"
+                          style={{ fontSize: '11px', fontWeight: 'bold', padding: '3px 8px', borderRadius: '6px', backgroundColor: 'rgba(244, 63, 94, 0.15)', border: '1px solid rgba(244, 63, 94, 0.5)', color: '#fb7185', cursor: 'pointer' }}
+                        >
+                          🗑️ 削除
+                        </button>
+                      </>
+                    )}
                   </div>
                 </div>
                 <p style={{ fontSize: fontSizes.question, lineHeight: '1.7', color: '#f1f5f9', margin: 0, whiteSpace: 'pre-wrap' }}>
@@ -1151,7 +1183,7 @@ function TantoPracticeContent() {
 
 export default function TantoPage() {
   return (
-    <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#020617', color: '#94a3b8', padding: '16px' }}>進捗を同期中...</div>}>
+    <Suspense fallback={<div style={{ minHeight: '100vh', backgroundColor: '#020617', color: '#94a3b8', padding: '16px' }}>問題を読み込み中...</div>}>
       <TantoPracticeContent />
     </Suspense>
   );

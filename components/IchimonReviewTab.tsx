@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useMemo } from 'react';
 import { supabase } from '@/lib/supabase';
+import { useIsAdmin } from '@/components/AdminContext';
 
 type Props = {
   cards: any[];
@@ -10,6 +11,7 @@ type Props = {
 };
 
 export default function IchimonReviewTab({ cards, setCards, textScale, onBackToTantou }: Props) {
+  const { isAdmin } = useIsAdmin();
   const [subject, setSubject] = useState('ALL');
   const [impFilter, setImpFilter] = useState('ALL');
   const [onlyUnmastered, setOnlyUnmastered] = useState(true);
@@ -43,11 +45,14 @@ export default function IchimonReviewTab({ cards, setCards, textScale, onBackToT
     setChoice(val);
     setAnswered(true);
     const nextCount = (current.review_count || 0) + 1;
-    await supabase.from('tantou_ichimon_cards').update({ review_count: nextCount }).eq('id', current.id);
+    if (isAdmin) {
+      await supabase.from('tantou_ichimon_cards').update({ review_count: nextCount }).eq('id', current.id);
+    }
     setCards((prev) => prev.map((c) => (c.id === current.id ? { ...c, review_count: nextCount } : c)));
   };
 
   const toggleMastered = async (card: any) => {
+    if (!isAdmin) return;
     const nextVal = !card.is_mastered;
     await supabase.from('tantou_ichimon_cards').update({ is_mastered: nextVal }).eq('id', card.id);
     setCards((prev) => prev.map((c) => (c.id === card.id ? { ...c, is_mastered: nextVal } : c)));
@@ -55,6 +60,7 @@ export default function IchimonReviewTab({ cards, setCards, textScale, onBackToT
   };
 
   const deleteCard = async (id: number) => {
+    if (!isAdmin) return;
     if (!confirm('この一問一答を削除しますか？')) return;
     await supabase.from('tantou_ichimon_cards').delete().eq('id', id);
     setCards((prev) => prev.filter((c) => c.id !== id));
@@ -110,12 +116,14 @@ export default function IchimonReviewTab({ cards, setCards, textScale, onBackToT
                 <span style={{ background: '#fef3c7', color: '#92400e', padding: '2px 8px', borderRadius: '6px', fontSize: '12px', fontWeight: 'bold' }}>{current.subject}</span>
                 <span style={{ fontWeight: 'bold', fontSize: '14px' }}>{current.year ? `(${current.year}) ` : ''}第{current.question_num}問 肢【{current.choice_label}】</span>
               </div>
-              <div style={{ display: 'flex', gap: '6px' }}>
-                <button type="button" onClick={() => toggleMastered(current)} style={{ padding: '4px 10px', fontSize: '12px', fontWeight: 'bold', borderRadius: '6px', cursor: 'pointer', background: current.is_mastered ? '#dcfce7' : '#fffbeb', color: current.is_mastered ? '#166534' : '#b45309', border: '1px solid #fcd34d' }}>
-                  {current.is_mastered ? '✅ 克服済' : '🔥 要復習'}
-                </button>
-                <button type="button" onClick={() => deleteCard(current.id)} style={{ padding: '4px 8px', fontSize: '11px', background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer' }}>削除</button>
-              </div>
+              {isAdmin && (
+                <div style={{ display: 'flex', gap: '6px' }}>
+                  <button type="button" onClick={() => toggleMastered(current)} style={{ padding: '4px 10px', fontSize: '12px', fontWeight: 'bold', borderRadius: '6px', cursor: 'pointer', background: current.is_mastered ? '#dcfce7' : '#fffbeb', color: current.is_mastered ? '#166534' : '#b45309', border: '1px solid #fcd34d' }}>
+                    {current.is_mastered ? '✅ 克服済' : '🔥 要復習'}
+                  </button>
+                  <button type="button" onClick={() => deleteCard(current.id)} style={{ padding: '4px 8px', fontSize: '11px', background: '#f1f5f9', color: '#64748b', border: '1px solid #cbd5e1', borderRadius: '6px', cursor: 'pointer' }}>削除</button>
+                </div>
+              )}
             </div>
             {current.importance_reason && (
               <div style={{ fontSize: '12px', color: '#64748b', background: '#f8fafc', padding: '4px 10px', borderRadius: '6px', marginBottom: '10px', border: '1px solid #e2e8f0' }}>💡 重要度理由: {current.importance_reason}</div>
@@ -149,7 +157,9 @@ export default function IchimonReviewTab({ cards, setCards, textScale, onBackToT
                 <div style={{ fontSize: eFont, lineHeight: '1.75', whiteSpace: 'pre-wrap', color: '#1e293b' }}>{current.explanation}</div>
               </div>
               <div style={{ display: 'flex', gap: '12px', justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button type="button" onClick={() => toggleMastered(current)} style={{ padding: '12px 18px', borderRadius: '8px', border: '1px solid #16a34a', background: '#dcfce7', color: '#166534', fontWeight: 'bold', cursor: 'pointer' }}>{current.is_mastered ? '🔄 要復習に戻す' : '🎉 克服済みにする'}</button>
+                {isAdmin && (
+                  <button type="button" onClick={() => toggleMastered(current)} style={{ padding: '12px 18px', borderRadius: '8px', border: '1px solid #16a34a', background: '#dcfce7', color: '#166534', fontWeight: 'bold', cursor: 'pointer' }}>{current.is_mastered ? '🔄 要復習に戻す' : '🎉 克服済みにする'}</button>
+                )}
                 <button type="button" onClick={() => { setIdx((i) => (i + 1 < filtered.length ? i + 1 : 0)); setAnswered(false); setChoice(null); }} style={{ padding: '12px 24px', borderRadius: '8px', border: 'none', background: '#4a69bd', color: '#fff', fontWeight: 'bold', cursor: 'pointer' }}>次の問題へ →</button>
               </div>
             </div>

@@ -1,6 +1,7 @@
 import type { Metadata } from 'next';
 import './globals.css';
 import { Navbar } from '../components/Navbar';
+import { AdminProvider } from '../components/AdminContext';
 
 export const metadata: Metadata = {
   title: '予備試験・司法試験 刑法ラボ',
@@ -15,8 +16,10 @@ export default function RootLayout({
   return (
     <html lang="ja">
       <body className="bg-slate-100 min-h-screen antialiased">
-        <Navbar />
-        <main>{children}</main>
+        <AdminProvider>
+          <Navbar />
+          <main>{children}</main>
+        </AdminProvider>
       </body>
     </html>
   );
