@@ -145,15 +145,14 @@ export default function PracticePage() {
       const savedFs = localStorage.getItem('touan_font_size') as FontSizeLevel;
       if (savedFs && fontSizes[savedFs]) setFontSize(savedFs);
 
-      const params = new URLSearchParams(window.location.search);
-      const admin = params.get('admin') || params.get('ADMIN');
-      if (admin) {
-        setAdminQuery(`?admin=${encodeURIComponent(admin)}`);
-        setAdminKey(admin);
-        setIsAdmin(admin === process.env.NEXT_PUBLIC_ADMIN_KEY);
-      } else {
-        setIsAdmin(false);
-      }
+      fetch('/api/admin/session', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : { isAdmin: false }))
+        .then((data) => {
+          setIsAdmin(Boolean(data?.isAdmin));
+        })
+        .catch(() => {
+          setIsAdmin(false);
+        });
     }
     initSessionAndSyncLatest();
   }, []);

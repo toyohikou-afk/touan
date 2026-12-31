@@ -1,30 +1,24 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
 import crypto from 'crypto';
+import { isAdminRequest } from '@/lib/adminAuth';
 
 const supabaseAdmin = createClient(
   process.env.NEXT_PUBLIC_SUPABASE_URL!,
   process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY!
 );
 
-function checkAdminAuth(req: Request): boolean {
-  const { searchParams } = new URL(req.url);
-  const adminParam = searchParams.get('admin');
-  return !!adminParam && adminParam === process.env.ADMIN_SECRET_KEY;
-}
-
 // 1. 新規作成 (POST)
 export async function POST(req: Request) {
-  if (!checkAdminAuth(req)) {
+  if (!isAdminRequest(req)) {
     return NextResponse.json({ error: '認証エラー：管理権限がありません。' }, { status: 401 });
   }
 
   try {
     const body = await req.json();
 
-    // 既存の anki テーブルの型定義に100%一致させる
     const newRecord = {
-      id: body.id || crypto.randomUUID(), // text型のIDを自動生成
+      id: body.id || crypto.randomUUID(),
       subject: body.subject || '刑法',
       theme: body.theme || '',
       question: body.question,
@@ -53,7 +47,7 @@ export async function POST(req: Request) {
 
 // 2. 更新 (PUT)
 export async function PUT(req: Request) {
-  if (!checkAdminAuth(req)) {
+  if (!isAdminRequest(req)) {
     return NextResponse.json({ error: '認証エラー：管理権限がありません。' }, { status: 401 });
   }
 
@@ -86,7 +80,7 @@ export async function PUT(req: Request) {
 
 // 3. 削除 (DELETE)
 export async function DELETE(req: Request) {
-  if (!checkAdminAuth(req)) {
+  if (!isAdminRequest(req)) {
     return NextResponse.json({ error: '認証エラー：管理権限がありません。' }, { status: 401 });
   }
 

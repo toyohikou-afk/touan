@@ -321,15 +321,28 @@ export default function Home() {
           window.history.replaceState({}, '', window.location.pathname);
           verifyPasscode(queryPass);
         } else if (params.get('logout') === 'true') {
+          fetch('/api/admin/session', { method: 'DELETE' }).catch(() => {});
           localStorage.removeItem('yobi_is_admin');
           localStorage.removeItem('yobi_admin_passcode');
           setIsAdmin(false);
           setAdminPasscode('');
           window.history.replaceState({}, '', window.location.pathname);
           alert('🔒 管理者権限を解除しました');
-        } else if (localStorage.getItem('yobi_is_admin') === 'true') {
-          setIsAdmin(true);
-          setAdminPasscode(localStorage.getItem('yobi_admin_passcode') || '');
+        } else {
+          fetch('/api/admin/session', { cache: 'no-store' })
+            .then((r) => (r.ok ? r.json() : { isAdmin: false }))
+            .then((data) => {
+              const authed = Boolean(data?.isAdmin);
+              setIsAdmin(authed);
+              if (!authed) {
+                setAdminPasscode('');
+                localStorage.removeItem('yobi_is_admin');
+                localStorage.removeItem('yobi_admin_passcode');
+              }
+            })
+            .catch(() => {
+              setIsAdmin(false);
+            });
         }
       }
 

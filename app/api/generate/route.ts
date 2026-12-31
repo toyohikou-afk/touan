@@ -1,35 +1,52 @@
 import { NextResponse } from 'next/server';
+import {
+  ADMIN_COOKIE_NAME,
+  createAdminSessionToken,
+  getAdminCookieOptions,
+  isAdminRequest,
+  isValidAdminSecret,
+} from '@/lib/adminAuth';
 
 export async function POST(req: Request) {
   try {
     const body = await req.json();
     const { passcode, prompt: rawPrompt, subject, mode, targetIssue } = body;
 
-    // =========================================================
-    // 1. 管理者ログイン認証（?admin=パスワード からの呼び出し）
-    // =========================================================
+    // 1. 管理者ログイン認証（互換用）
     if (passcode !== undefined) {
-      const expectedPasscode = process.env.ADMIN_PASSCODE;
-      if (!expectedPasscode) {
+      const hasSecret = Boolean(
+        process.env.ADMIN_SECRET_KEY?.trim() || process.env.ADMIN_PASSCODE?.trim()
+      );
+      if (!hasSecret) {
         return NextResponse.json(
-          { error: 'サーバー側（Vercel）に環境変数 ADMIN_PASSCODE が設定されていません' },
+          { error: 'サーバー側（Vercel）に環境変数 ADMIN_SECRET_KEY が設定されていません' },
           { status: 500 }
         );
       }
 
-      if (passcode === expectedPasscode) {
-        return NextResponse.json({ success: true });
-      } else {
-        return NextResponse.json(
-          { error: 'パスワードが一致しません' },
-          { status: 401 }
-        );
+      if (typeof passcode === 'string' && isValidAdminSecret(passcode)) {
+        const token = createAdminSessionToken();
+        const res = NextResponse.json({ success: true });
+        if (token) {
+          res.cookies.set(ADMIN_COOKIE_NAME, token, getAdminCookieOptions());
+        }
+        return res;
       }
+      return NextResponse.json(
+        { error: 'パスワードが一致しません' },
+        { status: 401 }
+      );
     }
 
-    // =========================================================
+    // AI生成呼び出しも管理者セッションを必須化
+    if (!isAdminRequest(req)) {
+      return NextResponse.json(
+        { error: '管理者認証が必要です' },
+        { status: 401 }
+      );
+    }
+
     // 2. Gemini API キー確認
-    // =========================================================
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {
       return NextResponse.json(
@@ -38,9 +55,7 @@ export async function POST(req: Request) {
       );
     }
 
-    // =========================================================
-    // 3. 短答過去問・論証カード生成モード（rawPrompt が渡された場合）
-    // =========================================================
+    // 3. 短答過去問・論証カード生成モード
     if (rawPrompt) {
       const ronshoPrompt = `
 あなたは予備試験・司法試験の専門講師です。以下の指示に基づき、論証カード用のJSONデータを作成してください。
@@ -74,9 +89,7 @@ ${rawPrompt}
       return NextResponse.json(JSON.parse(rawText));
     }
 
-    // =========================================================
-    // 4. 論文起案画面からの問題自動生成モード（subject 等が渡された場合）
-    // =========================================================
+    // 4. 論文起案画面からの問題自動生成モード
     const examPrompt = `
 あなたは予備試験・司法試験の論文試験考査委員です。
 以下の条件に基づき、予備試験論文式試験の過去問またはその実戦的な【${mode === 'kaidai' ? '改題・ひねり問題' : '過去問再現問題'}】を1問作成してください。
