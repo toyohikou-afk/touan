@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { createClient } from '@supabase/supabase-js';
+import { isAdminRequest } from '@/lib/adminAuth';
 
-// リクエスト実行時にクライアントを生成する関数（ビルド時エラー防止）
 function getSupabaseAdmin() {
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const serviceKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
@@ -11,21 +11,26 @@ function getSupabaseAdmin() {
   return createClient(url, serviceKey);
 }
 
-// 認証チェック共通関数
-function checkAuth(req: Request) {
-  const passcode = req.headers.get('x-admin-passcode');
-  return passcode && passcode === process.env.ADMIN_PASSCODE;
-}
-
-// 問題の更新 (PUT)
 export async function PUT(req: Request) {
   try {
-    if (!checkAuth(req)) {
+    if (!isAdminRequest(req)) {
       return NextResponse.json({ error: '認証に失敗しました' }, { status: 401 });
     }
 
     const body = await req.json();
-    const { id, question_text, answer, subject, year, question_num, explanation_a, explanation_b, explanation_c, explanation_d, explanation_e } = body;
+    const {
+      id,
+      question_text,
+      answer,
+      subject,
+      year,
+      question_num,
+      explanation_a,
+      explanation_b,
+      explanation_c,
+      explanation_d,
+      explanation_e,
+    } = body;
 
     if (!id) {
       return NextResponse.json({ error: '問題IDが必要です' }, { status: 400 });
@@ -51,15 +56,15 @@ export async function PUT(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : '更新エラー';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
 
-// 問題の削除 (DELETE)
 export async function DELETE(req: Request) {
   try {
-    if (!checkAuth(req)) {
+    if (!isAdminRequest(req)) {
       return NextResponse.json({ error: '認証に失敗しました' }, { status: 401 });
     }
 
@@ -78,7 +83,8 @@ export async function DELETE(req: Request) {
     if (error) throw error;
 
     return NextResponse.json({ success: true });
-  } catch (err: any) {
-    return NextResponse.json({ error: err.message }, { status: 500 });
+  } catch (err: unknown) {
+    const message = err instanceof Error ? err.message : '削除エラー';
+    return NextResponse.json({ error: message }, { status: 500 });
   }
 }
