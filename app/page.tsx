@@ -309,6 +309,10 @@ export default function Home() {
       if (typeof window !== 'undefined') {
         const params = new URLSearchParams(window.location.search);
         const qidParam = params.get('qid');
+        const tabParam = params.get('tab');
+        if (!qidParam && (tabParam === 'tantou' || tabParam === 'ronsho' || tabParam === 'ichimon')) {
+          setActiveTab(tabParam);
+        }
         if (qidParam && !Number.isNaN(Number(qidParam))) {
           const qidNum = Number(qidParam);
           forcedQidRef.current = qidNum;

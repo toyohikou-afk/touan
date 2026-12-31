@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import dotenv from 'dotenv';
 import nodemailer from 'nodemailer';
 import { createClient } from '@supabase/supabase-js';
+import { extractSafeOrigin, resolvePriorityLinks, toAbsoluteAppUrl } from '../lib/priorityLinks';
 
 dotenv.config({ path: '.env.local' });
 
@@ -185,10 +186,38 @@ function buildEmail(params: {
       </ul>`
     : '';
 
+  const safeOverviewUrl =
+    overviewUrl && /^https?:\/\//i.test(overviewUrl) ? overviewUrl : '';
+  const appOrigin = extractSafeOrigin(safeOverviewUrl);
+
   const prioritiesHtml = priorities.length
     ? priorities
         .map((p, i) => {
           const related = resolveUniqueWeaknesses(p.related_weakness_ids, weakMap);
+          const { primary, secondary } = resolvePriorityLinks(p, related.length > 0);
+          const primaryUrl = toAbsoluteAppUrl(appOrigin, primary.href);
+          const secondaryUrl = secondary ? toAbsoluteAppUrl(appOrigin, secondary.href) : '';
+          const weaknessUrl =
+            related.length > 0 && primary.href !== '/weakness'
+              ? toAbsoluteAppUrl(appOrigin, '/weakness')
+              : '';
+          const btns: string[] = [];
+          if (primaryUrl) {
+            btns.push(
+              `<a href="${escapeHtml(primaryUrl)}" style="display:inline-block;margin:0 6px 4px 0;padding:4px 12px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;border-radius:999px;font-size:12px;font-weight:bold;text-decoration:none;">${escapeHtml(primary.label)}</a>`
+            );
+          }
+          if (secondary && secondaryUrl) {
+            btns.push(
+              `<a href="${escapeHtml(secondaryUrl)}" style="display:inline-block;margin:0 6px 4px 0;padding:4px 12px;background:#f0fdf4;border:1px solid #86efac;color:#166534;border-radius:999px;font-size:12px;font-weight:bold;text-decoration:none;">${escapeHtml(secondary.label)}</a>`
+            );
+          }
+          if (weaknessUrl) {
+            btns.push(
+              `<a href="${escapeHtml(weaknessUrl)}" style="display:inline-block;margin:0 6px 4px 0;padding:4px 10px;background:#ffffff;border:1px solid #cbd5e1;color:#2563eb;border-radius:999px;font-size:12px;font-weight:bold;text-decoration:none;">弱点DBで確認 →</a>`
+            );
+          }
+          const actionBtnsHtml = btns.length ? `<div style="margin-top:8px;">${btns.join('')}</div>` : '';
           const relatedHtml = related.length
             ? `<div style="margin-top:6px;padding:8px 10px;background:#f8fafc;border-left:3px solid #93c5fd;font-size:13px;line-height:1.6;color:#334155;">
                 <strong>関連弱点（${related.length}件）:</strong><br>
@@ -202,6 +231,7 @@ function buildEmail(params: {
                 ${p.target_system ? `<span style="display:inline-block;margin:0 6px 0 2px;padding:1px 7px;background:#eff6ff;color:#1d4ed8;border-radius:4px;font-size:12px;font-weight:bold;">${escapeHtml(p.target_system)}</span>` : ''}
                 ${escapeHtml(stripInternalIdHints(p.action))}
               </div>
+              ${actionBtnsHtml}
               ${relatedHtml}
             </div>`;
         })
@@ -249,8 +279,6 @@ function buildEmail(params: {
         .join('')
     : '<span style="font-size:13px;color:#6b7280;">登録なし</span>';
 
-  const safeOverviewUrl =
-    overviewUrl && /^https?:\/\//i.test(overviewUrl) ? overviewUrl : '';
   const overviewBtnHtml = safeOverviewUrl
     ? `<div style="margin-top:20px;text-align:center;">
         <a href="${escapeHtml(safeOverviewUrl)}" style="display:inline-block;padding:11px 22px;background:#2563eb;color:#ffffff;text-decoration:none;border-radius:8px;font-size:14px;font-weight:bold;">
@@ -370,6 +398,11 @@ function buildEmail(params: {
     for (const [i, p] of priorities.entries()) {
       textLines.push(`${p.priority ?? i + 1}. [${p.target_system || '学習'}] ${stripInternalIdHints(p.action)}`);
       const related = resolveUniqueWeaknesses(p.related_weakness_ids, weakMap);
+      const { primary, secondary } = resolvePriorityLinks(p, related.length > 0);
+      const primaryUrl = toAbsoluteAppUrl(appOrigin, primary.href);
+      const secondaryUrl = secondary ? toAbsoluteAppUrl(appOrigin, secondary.href) : '';
+      if (primaryUrl) textLines.push(`   → ${primary.label.replace(' →', '')}: ${primaryUrl}`);
+      if (secondary && secondaryUrl) textLines.push(`   → ${secondary.label.replace(' →', '')}: ${secondaryUrl}`);
       for (const r of related) textLines.push(`   ・[${r.subject}] ${r.topic}`);
     }
     textLines.push('');
