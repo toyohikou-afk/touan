@@ -592,6 +592,7 @@ export default function OverviewPage() {
                                 <span>
                                   <strong>[{p.target_system}]</strong> {p.action}
                                 </span>
+                                {primary.href !== '/tanto' && (
                                 <Link
                                   href={primary.href}
                                   className="no-print"
@@ -611,6 +612,7 @@ export default function OverviewPage() {
                                 >
                                   {primary.label}
                                 </Link>
+                                )}
                                 {secondary && (
                                   <Link
                                     href={secondary.href}

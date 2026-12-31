@@ -215,7 +215,7 @@ function buildEmail(params: {
               ? toAbsoluteAppUrl(appOrigin, '/weakness')
               : '';
           const btns: string[] = [];
-          if (primaryUrl) {
+          if (primaryUrl && primary.href !== '/tanto') {
             btns.push(
               `<a href="${escapeHtml(primaryUrl)}" style="display:inline-block;margin:0 6px 4px 0;padding:4px 12px;background:#eff6ff;border:1px solid #93c5fd;color:#1d4ed8;border-radius:999px;font-size:12px;font-weight:bold;text-decoration:none;">${escapeHtml(primary.label)}</a>`
             );
@@ -430,7 +430,7 @@ function buildEmail(params: {
       const { primary, secondary } = resolvePriorityLinks(p, related.length > 0);
       const primaryUrl = toAbsoluteAppUrl(appOrigin, primary.href);
       const secondaryUrl = secondary ? toAbsoluteAppUrl(appOrigin, secondary.href) : '';
-      if (primaryUrl) textLines.push(`   → ${primary.label.replace(' →', '')}: ${primaryUrl}`);
+      if (primaryUrl && primary.href !== '/tanto') textLines.push(`   → ${primary.label.replace(' →', '')}: ${primaryUrl}`);
       if (secondary && secondaryUrl) textLines.push(`   → ${secondary.label.replace(' →', '')}: ${secondaryUrl}`);
       for (const r of related) {
         const itemUrl = buildWeaknessUrl(r.id);
