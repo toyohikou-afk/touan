@@ -19,6 +19,7 @@ const ALLOWED_TABLES = new Set([
   "user_sync_progress",
   "tanto_questions",
   "weaknesses",
+  "study_status_snapshots",
 ]);
 
 export async function POST(req: Request) {
