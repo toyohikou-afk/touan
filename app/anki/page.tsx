@@ -3,6 +3,7 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import Link from 'next/link';
 import { supabase } from '@/lib/supabase';
+import { useIsAdmin } from '@/components/AdminContext';
 
 type AnkiCard = {
   id: string;
@@ -54,13 +55,13 @@ const SUBJECT_LIST = [
 ];
 
 export default function AnkiPage() {
+  const { isAdmin } = useIsAdmin();
   const [cards, setCards] = useState<AnkiCard[]>(DEFAULT_CARDS);
   const [selectedSubject, setSelectedSubject] = useState('ALL');
   const [currentIndex, setCurrentIndex] = useState(0);
   const [isFlipped, setIsFlipped] = useState(false);
   const [isMaskMode, setIsMaskMode] = useState(false);
   const [fontSize, setFontSize] = useState<FontSizeLevel>('base');
-  const [adminQuery, setAdminQuery] = useState('');
 
   // 新規登録モーダル用ステート
   const [isCreateModalOpen, setIsCreateModalOpen] = useState(false);
@@ -90,9 +91,6 @@ export default function AnkiPage() {
       const savedFs = localStorage.getItem('touan_font_size') as FontSizeLevel;
       if (savedFs && fontSizes[savedFs]) setFontSize(savedFs);
 
-      const params = new URLSearchParams(window.location.search);
-      const admin = params.get('admin');
-      if (admin) setAdminQuery(`?admin=${encodeURIComponent(admin)}`);
     }
     loadCards();
   }, []);
@@ -140,6 +138,7 @@ export default function AnkiPage() {
   };
 
   const handleGenerateByAi = async () => {
+    if (!isAdmin) return;
     if (!aiTopicInput.trim()) {
       alert('論点名または条文番号を入力してください。');
       return;
@@ -173,6 +172,7 @@ export default function AnkiPage() {
   };
 
   const handleCreateCard = async () => {
+    if (!isAdmin) return;
     if (!newTitle.trim() || !newNorm.trim()) {
       alert('「論点名・タイトル」と「判例規範・理由づけ」を入力してください。');
       return;
@@ -218,6 +218,7 @@ export default function AnkiPage() {
   };
 
   const handleOpenEditModal = () => {
+    if (!isAdmin) return;
     setEditId(currentCard.id);
     setEditSubject(currentCard.subject);
     setEditTitle(currentCard.title);
@@ -228,6 +229,7 @@ export default function AnkiPage() {
   };
 
   const handleUpdateCard = async () => {
+    if (!isAdmin) return;
     if (!editTitle.trim() || !editNorm.trim()) {
       alert('「論点名・タイトル」と「判例規範・理由づけ」を入力してください。');
       return;
@@ -269,6 +271,7 @@ export default function AnkiPage() {
   };
 
   const handleDeleteCard = async () => {
+    if (!isAdmin) return;
     if (cards.length <= 1) {
       alert('これ以上削除できません。最低1枚のカードを保持する必要があります。');
       return;
@@ -343,29 +346,31 @@ export default function AnkiPage() {
             </select>
           </div>
 
-          <button
-            type="button"
-            onClick={() => {
-              setIsCreateModalOpen(true);
-              setAiTopicInput('');
-            }}
-            style={{
-              padding: '3px 10px',
-              backgroundColor: '#10b981',
-              color: '#ffffff',
-              fontSize: '11px',
-              fontWeight: '900',
-              borderRadius: '6px',
-              border: 'none',
-              cursor: 'pointer',
-              boxShadow: '0 1px 2px rgba(16,185,129,0.3)',
-              display: 'flex',
-              alignItems: 'center',
-              gap: '2px',
-            }}
-          >
-            ＋ 新規作成
-          </button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={() => {
+                setIsCreateModalOpen(true);
+                setAiTopicInput('');
+              }}
+              style={{
+                padding: '3px 10px',
+                backgroundColor: '#10b981',
+                color: '#ffffff',
+                fontSize: '11px',
+                fontWeight: '900',
+                borderRadius: '6px',
+                border: 'none',
+                cursor: 'pointer',
+                boxShadow: '0 1px 2px rgba(16,185,129,0.3)',
+                display: 'flex',
+                alignItems: 'center',
+                gap: '2px',
+              }}
+            >
+              ＋ 新規作成
+            </button>
+          )}
 
           <span style={{ fontSize: '10px', padding: '2px 8px', borderRadius: '4px', backgroundColor: '#e2e8f0', color: '#334155', fontWeight: 'bold' }}>
             {filteredCards.length > 0 ? `${currentIndex + 1} / ${filteredCards.length}` : '0 / 0'}
@@ -398,7 +403,7 @@ export default function AnkiPage() {
           </div>
 
           <Link
-            href={`/practice${adminQuery}`}
+            href="/practice"
             style={{
               padding: '4px 10px',
               backgroundColor: '#eff6ff',
@@ -446,47 +451,51 @@ export default function AnkiPage() {
                   {isFlipped ? '【裏面：判例規範・当てはめ】' : '【表面：問題提起・検討課題】'}
                 </span>
                 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleOpenEditModal();
-                  }}
-                  style={{
-                    padding: '3px 8px',
-                    backgroundColor: '#eff6ff',
-                    border: '1px solid #bfdbfe',
-                    color: '#1d4ed8',
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                    borderRadius: '4px',
-                    cursor: 'pointer',
-                  }}
-                  title="このカードを編集"
-                >
-                  ✏️ 編集
-                </button>
+                {isAdmin && (
+                  <>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenEditModal();
+                      }}
+                      style={{
+                        padding: '3px 8px',
+                        backgroundColor: '#eff6ff',
+                        border: '1px solid #bfdbfe',
+                        color: '#1d4ed8',
+                        fontSize: '11px',
+                        fontWeight: 'bold',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                      }}
+                      title="このカードを編集"
+                    >
+                      ✏️ 編集
+                    </button>
 
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleDeleteCard();
-                  }}
-                  style={{
-                    padding: '3px 8px',
-                    backgroundColor: '#fff1f2',
-                    border: '1px solid #fecdd3',
-                    color: '#be123c',
-                    fontSize: '11px',
-                    fontWeight: 'bold',
-                    borderRadius: '4px',
-                    cursor: 'pointer',
-                  }}
-                  title="このカードを削除"
-                >
-                  🗑️ 削除
-                </button>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleDeleteCard();
+                      }}
+                      style={{
+                        padding: '3px 8px',
+                        backgroundColor: '#fff1f2',
+                        border: '1px solid #fecdd3',
+                        color: '#be123c',
+                        fontSize: '11px',
+                        fontWeight: 'bold',
+                        borderRadius: '4px',
+                        cursor: 'pointer',
+                      }}
+                      title="このカードを削除"
+                    >
+                      🗑️ 削除
+                    </button>
+                  </>
+                )}
               </div>
             </div>
 
@@ -589,7 +598,7 @@ export default function AnkiPage() {
       </main>
 
       {/* 新規カード作成モーダル */}
-      {isCreateModalOpen && (
+      {isAdmin && isCreateModalOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 100, padding: '16px' }}>
           <div style={{ backgroundColor: '#ffffff', borderRadius: '16px', maxWidth: '640px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             
@@ -731,7 +740,7 @@ export default function AnkiPage() {
       )}
 
       {/* 編集モーダル */}
-      {isEditModalOpen && (
+      {isAdmin && isEditModalOpen && (
         <div style={{ position: 'fixed', inset: 0, backgroundColor: 'rgba(15,23,42,0.6)', display: 'flex', justifyContent: 'center', alignItems: 'center', zIndex: 100, padding: '16px' }}>
           <div style={{ backgroundColor: '#ffffff', borderRadius: '16px', maxWidth: '600px', width: '100%', maxHeight: '90vh', overflowY: 'auto', padding: '24px', boxShadow: '0 20px 25px -5px rgba(0,0,0,0.2)', display: 'flex', flexDirection: 'column', gap: '16px' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', borderBottom: '1px solid #e2e8f0', paddingBottom: '12px' }}>
