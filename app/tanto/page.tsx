@@ -588,8 +588,8 @@ function TantoPracticeContent() {
   const accuracy = stats.total > 0 ? Math.round((stats.correct / stats.total) * 100) : 0;
 
   return (
-    <div style={{ minHeight: '100vh', backgroundColor: '#020617', color: '#f1f5f9', fontFamily: 'sans-serif' }}>
-      <div style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column', justifyContent: 'space-between', padding: '16px', maxWidth: '540px', margin: '0 auto', boxSizing: 'border-box' }}>
+    <div style={{ minHeight: 'calc(100vh - 56px)', backgroundColor: '#020617', color: '#f1f5f9', fontFamily: 'sans-serif' }}>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '16px', padding: '16px', maxWidth: '540px', margin: '0 auto', boxSizing: 'border-box' }}>
         
         {/* ヘッダー */}
         <header style={{ borderBottom: '1px solid #1e293b', paddingBottom: '12px', paddingTop: '4px', userSelect: 'none' }}>
@@ -798,7 +798,7 @@ function TantoPracticeContent() {
         </header>
 
         {/* メイン領域 */}
-        <main style={{ margin: 'auto 0', padding: '12px 0' }}>
+        <main style={{ margin: '0', padding: '4px 0' }}>
           {/* 新規問題登録フォーム */}
           {isAdmin && isCreatingQuestion && (
             <form
@@ -1159,7 +1159,7 @@ function TantoPracticeContent() {
         </main>
 
         {/* フッター */}
-        <footer style={{ paddingTop: '8px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#64748b', borderTop: '1px solid #0f172a', userSelect: 'none' }}>
+        <footer style={{ marginTop: '8px', paddingTop: '12px', display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '12px', color: '#64748b', borderTop: '1px solid #1e293b', userSelect: 'none' }}>
           <button
             onClick={handlePrev}
             disabled={currentIndex === 0}
