@@ -1,3 +1,4 @@
+import { isAdminRequest } from '@/lib/adminAuth';
 import { NextResponse } from 'next/server';
 
 function cleanJson(raw: string): string {
@@ -24,6 +25,13 @@ function fallbackDrill(theme: string) {
 }
 
 export async function POST(req: Request) {
+  if (!isAdminRequest(req)) {
+    return new Response(
+      JSON.stringify({ error: '管理者認証が必要です' }),
+      { status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+    );
+  }
+
   try {
     const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) {

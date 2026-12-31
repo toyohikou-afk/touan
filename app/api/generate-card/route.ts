@@ -1,9 +1,17 @@
+import { isAdminRequest } from '@/lib/adminAuth';
 import { NextRequest, NextResponse } from 'next/server';
 import { GoogleGenAI } from '@google/genai';
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
 export async function POST(req: NextRequest) {
+  if (!isAdminRequest(req)) {
+    return new Response(
+      JSON.stringify({ error: '管理者認証が必要です' }),
+      { status: 401, headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' } }
+    );
+  }
+
   try {
     const { subject, topicOrStatute } = await req.json();
 
