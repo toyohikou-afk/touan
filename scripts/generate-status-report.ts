@@ -602,7 +602,7 @@ async function callGeminiSummary(
   if (!apiKey) {
     throw new Error('GEMINI_API_KEY が未設定です。');
   }
-  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-2.5-flash';
+  const model = process.env.GEMINI_MODEL?.trim() || 'gemini-3.5-flash-lite';
   const timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS ?? 90000);
 
   const shortToReal = new Map<string, string>();
