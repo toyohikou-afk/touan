@@ -1,0 +1,15 @@
+{
+  "planName": "2027年予備試験 全体進捗計画",
+  "targetDate": "2027-05-16",
+  "targets": {
+    "tantouPastExamAttempts": 2224,
+    "tantoIchimonAnswered": 354,
+    "ichimonMastered": 50,
+    "problemsStarted": 48,
+    "problemsSubmitted": 48,
+    "ronshoCards": 100,
+    "ankiCards": 100
+  },
+  "weaknessMasteryThreshold": 3,
+  "aiTopWeaknessLimit": 15
+}
