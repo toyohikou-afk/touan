@@ -1036,6 +1036,25 @@ export default function Home() {
           >
             <span>📊 進捗・AI分析</span>
           </Link>
+
+          <Link
+            href="/overview"
+            style={{
+              padding: '8px 14px',
+              borderRadius: '6px',
+              fontWeight: 'bold',
+              backgroundColor: '#eff6ff',
+              color: '#1d4ed8',
+              border: '1px solid #bfdbfe',
+              fontSize: '13px',
+              textDecoration: 'none',
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '4px',
+            }}
+          >
+            <span>📊 統合レポート</span>
+          </Link>
         </div>
       </div>
 
