@@ -1,9 +1,9 @@
 {
-  "planName": "2027年予備試験 全体進捗計画",
-  "targetDate": "2027-05-16",
+  "planName": "2027年予備試験（令和9年公式日程｜短答7/18・論文9/11-12・口述翌1/22-23｜経済法）",
+  "targetDate": "2027-07-18",
   "targets": {
     "tantouPastExamAttempts": 2224,
-    "tantoIchimonAnswered": 354,
+    "tantoIchimonAnswered": 2820,
     "ichimonMastered": 50,
     "problemsStarted": 48,
     "problemsSubmitted": 48,
