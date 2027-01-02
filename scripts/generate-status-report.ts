@@ -3,6 +3,17 @@ import path from 'node:path';
 import dotenv from 'dotenv';
 import { createClient, type SupabaseClient } from '@supabase/supabase-js';
 
+// --- SRS (間隔反復) 期限到来判定ヘルパー ---
+function isWeaknessDueSrs(nextReviewAt: string | null | undefined, now = new Date()): boolean {
+  if (!nextReviewAt) return true;
+  const dueTime = new Date(nextReviewAt).getTime();
+  if (Number.isNaN(dueTime)) return true;
+  const endOfTodayJst = new Date(now);
+  endOfTodayJst.setUTCHours(14, 59, 59, 999); // JST 23:59:59
+  return dueTime <= endOfTodayJst.getTime();
+}
+
+
 dotenv.config({ path: '.env.local' });
 
 const args = new Set(process.argv.slice(2));
@@ -982,7 +993,16 @@ async function main() {
   });
 
   weaknessItems.sort((a, b) => {
+    // 1. 期限到来 (is_due / SRS) を最優先
+    const dueA = a.is_due || isWeaknessDueSrs(a.next_review_at);
+    const dueB = b.is_due || isWeaknessDueSrs(b.next_review_at);
+    if (dueA !== dueB) return dueA ? -1 : 1;
+    // 2. priority_score が高い順
     if (b.priority_score !== a.priority_score) return b.priority_score - a.priority_score;
+    // 3. next_review_at が古い順（未設定は先頭）
+    const msA = a.next_review_at ? new Date(a.next_review_at).getTime() : 0;
+    const msB = b.next_review_at ? new Date(b.next_review_at).getTime() : 0;
+    if (msA !== msB) return msA - msB;
     return String(b.created_at ?? '').localeCompare(String(a.created_at ?? ''));
   });
 

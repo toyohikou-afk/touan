@@ -836,31 +836,30 @@ export default function WeaknessReviewPage() {
   const handleRate = async (newLevel: 1 | 2 | 3) => {
     if (!currentItem) return;
 
-    const now = new Date();
-    if (newLevel === 1) now.setHours(now.getHours() + 1);
-    if (newLevel === 2) now.setDate(now.getDate() + 2);
-    if (newLevel === 3) now.setDate(now.getDate() + 7);
-    const nextIso = now.toISOString();
-    const nextCount = (currentItem.review_count || 0) + 1;
-
-    const { error } = await supabase
-      .from('weaknesses')
-      .update({
-        mastery_level: newLevel,
-        review_count: nextCount,
-        next_review_at: nextIso,
-      })
-      .eq('id', currentItem.id);
+    const { data, error } = await supabase.rpc('record_weakness_review', {
+      p_weakness_id: currentItem.id,
+      p_new_mastery: newLevel,
+    });
 
     if (error) {
       alert(`記録エラー: ${error.message}`);
       return;
     }
 
+    const updated = data as {
+      mastery_level?: number;
+      review_count?: number;
+      next_review_at?: string;
+    } | null;
+
+    const nextLevel = updated?.mastery_level ?? newLevel;
+    const nextCount = updated?.review_count ?? (currentItem.review_count || 0) + 1;
+    const nextIso = updated?.next_review_at ?? new Date().toISOString();
+
     setAllItems((prev) =>
       prev.map((it) =>
         it.id === currentItem.id
-          ? { ...it, mastery_level: newLevel, review_count: nextCount, next_review_at: nextIso }
+          ? { ...it, mastery_level: nextLevel, review_count: nextCount, next_review_at: nextIso }
           : it
       )
     );
